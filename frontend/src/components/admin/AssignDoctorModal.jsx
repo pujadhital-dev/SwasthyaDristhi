@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import Icon from '../common/Icon'
 import { getDoctorOptions, updatePatient } from '../../services/adminService'
 import { useToast } from '../../context/ToastContext'
-import { Avatar, EmptyState, Modal, Spinner } from './ui'
+import { Avatar, EmptyState, Modal, Spinner } from '../ui'
 
 /** Pick (or clear) the doctor assigned to a patient. Render with a `key` per patient. */
 export default function AssignDoctorModal({ open, onClose, patient, onSaved }) {
@@ -28,7 +28,7 @@ export default function AssignDoctorModal({ open, onClose, patient, onSaved }) {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!doctors || !q) return doctors || []
-    return doctors.filter((d) => `${d.name} ${d.specialization}`.toLowerCase().includes(q))
+    return doctors.filter((d) => `${d.name} ${d.specialty}`.toLowerCase().includes(q))
   }, [doctors, query])
 
   if (!patient) return null
@@ -111,7 +111,7 @@ export default function AssignDoctorModal({ open, onClose, patient, onSaved }) {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by name or specialization"
+              placeholder="Search by name or specialty"
               aria-label="Search doctors"
               className="input input-ok pl-9"
               autoFocus
@@ -137,7 +137,7 @@ export default function AssignDoctorModal({ open, onClose, patient, onSaved }) {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-base font-semibold text-slate-900">Dr. {d.name}</span>
                       <span className="block truncate text-sm text-slate-500">
-                        {d.specialization || 'No specialization set'} · {d.patient_count}{' '}
+                        {d.specialty || 'No specialty set'} · {d.patient_count}{' '}
                         {d.patient_count === 1 ? 'patient' : 'patients'}
                       </span>
                     </span>

@@ -12,7 +12,7 @@ import {
   Pagination,
   StatusBadge,
   TableSkeleton,
-} from '../../components/admin/ui'
+} from '../../components/ui'
 import { formatDate } from '../../utils/format'
 import { useToast } from '../../context/ToastContext'
 import useDebounce from '../../hooks/useDebounce'
@@ -20,7 +20,7 @@ import { listDoctors, updateDoctor } from '../../services/adminService'
 
 const PAGE_SIZE = 10
 
-const fullName = (d) => `${d.first_name} ${d.last_name}`.trim()
+const fullName = (d) => d.full_name
 
 function PatientCountLink({ doctor }) {
   return (
@@ -99,7 +99,7 @@ export default function Doctors() {
     try {
       const saved = await updateDoctor(toggling.id, { is_active: !toggling.is_active })
       setData((d) => d && { ...d, results: d.results.map((x) => (x.id === saved.id ? saved : x)) })
-      toast(saved.is_active ? `Dr. ${saved.first_name}'s account was reactivated.` : `Dr. ${saved.first_name}'s account was deactivated.`)
+      toast(saved.is_active ? `Dr. ${saved.full_name}'s account was reactivated.` : `Dr. ${saved.full_name}'s account was deactivated.`)
       setToggling(null)
     } catch (err) {
       toast(err.message, 'error')
@@ -137,7 +137,7 @@ export default function Doctors() {
                 setSearch(e.target.value)
                 setPage(1)
               }}
-              placeholder="Search by name, email or specialization"
+              placeholder="Search by name, email, specialty or NMC number"
               aria-label="Search doctors"
               className="input input-ok pl-9"
             />
@@ -192,7 +192,7 @@ export default function Doctors() {
                       </div>
                       <p className="truncate text-sm text-slate-500">{d.email}</p>
                       <p className="mt-1 text-sm text-slate-500">
-                        {[d.specialization, d.phone, d.license_number && `NMC ${d.license_number}`]
+                        {[d.specialty, d.phone, d.nmc_number && `NMC ${d.nmc_number}`]
                           .filter(Boolean)
                           .join(' · ') || 'No profile details yet'}
                       </p>
@@ -211,7 +211,7 @@ export default function Doctors() {
               <thead>
                 <tr className="border-b border-slate-100 text-[0.8rem] font-semibold tracking-wide whitespace-nowrap text-slate-500 uppercase">
                   <th className="px-5 py-3 font-semibold">Doctor</th>
-                  <th className="px-5 py-3 font-semibold">Specialization</th>
+                  <th className="px-5 py-3 font-semibold">Specialty</th>
                   <th className="px-5 py-3 font-semibold">Contact</th>
                   <th className="px-5 py-3 font-semibold">Patients</th>
                   <th className="px-5 py-3 font-semibold">Status</th>
@@ -234,8 +234,9 @@ export default function Doctors() {
                       </div>
                     </td>
                     <td className="px-5 py-3.5">
-                      <p className="text-slate-700">{d.specialization || '—'}</p>
-                      {d.license_number && <p className="text-sm text-slate-500">NMC {d.license_number}</p>}
+                      <p className="text-slate-700">{d.specialty || "—"}</p>
+                      {d.qualification && <p className="text-sm text-slate-500">{d.qualification}</p>}
+                      {d.nmc_number && <p className="text-sm text-slate-500">NMC {d.nmc_number}</p>}
                     </td>
                     <td className="px-5 py-3.5 whitespace-nowrap text-slate-600 tabular-nums">{d.phone || '—'}</td>
                     <td className="px-5 py-3.5">
@@ -245,7 +246,7 @@ export default function Doctors() {
                       <StatusBadge active={d.is_active} />
                     </td>
                     <td className="hidden px-5 py-3.5 whitespace-nowrap text-slate-600 2xl:table-cell">
-                      {formatDate(d.date_joined)}
+                      {formatDate(d.created_at)}
                     </td>
                     <td className="px-5 py-3.5">
                       <DoctorActions doctor={d} onEdit={setFormDoctor} onToggle={setToggling} />

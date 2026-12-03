@@ -8,3 +8,30 @@ export function formatDate(iso) {
 export function genderLabel(g) {
   return { MALE: 'Male', FEMALE: 'Female', OTHER: 'Other' }[g] || '—'
 }
+
+export function formatDateTime(iso) {
+  if (!iso) return '—'
+  return new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+}
+
+/** Age in whole years from a YYYY-MM-DD date of birth. */
+export function ageFrom(dob) {
+  if (!dob) return null
+  const d = new Date(dob)
+  const now = new Date()
+  let age = now.getFullYear() - d.getFullYear()
+  if (now.getMonth() < d.getMonth() || (now.getMonth() === d.getMonth() && now.getDate() < d.getDate())) age--
+  return age
+}
+
+/** "3 days ago" style text for a date. */
+export function relativeDays(iso) {
+  if (!iso) return '—'
+  const days = Math.round((Date.now() - new Date(iso).getTime()) / 86400000)
+  if (days <= 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  if (days < 30) return `${days} days ago`
+  return formatDate(iso)
+}
+
+export const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']

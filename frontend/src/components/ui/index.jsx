@@ -1,4 +1,4 @@
-// Small building blocks shared by the Super Admin pages.
+// Small UI building blocks shared by every dashboard (admin, doctor, patient).
 import { useEffect } from 'react'
 import Icon from '../common/Icon'
 
@@ -84,19 +84,19 @@ const statTones = {
 
 export function StatCard({ icon, label, value, hint, tone = 'blue', loading }) {
   return (
-    <Card className="p-5">
+    <Card className="p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3">
-        <p className="text-base font-semibold text-slate-600">{label}</p>
-        <span className={`grid size-12 flex-none place-items-center rounded-xl ${statTones[tone]}`}>
-          <Icon name={icon} className="size-6" />
+        <p className="text-sm font-semibold text-slate-600 sm:text-base">{label}</p>
+        <span className={`grid size-9 flex-none place-items-center rounded-xl sm:size-12 ${statTones[tone]}`}>
+          <Icon name={icon} className="size-5 sm:size-6" />
         </span>
       </div>
       {loading ? (
         <div className="mt-2 h-9 w-16 animate-pulse rounded-lg bg-slate-100" />
       ) : (
-        <p className="mt-1 text-4xl font-bold tracking-tight text-slate-900 tabular-nums">{value}</p>
+        <p className="mt-1 text-3xl font-bold tracking-tight text-slate-900 tabular-nums sm:text-4xl">{value}</p>
       )}
-      {hint && <p className="mt-1.5 text-sm text-slate-500">{hint}</p>}
+      {hint && <p className="mt-1.5 text-xs text-slate-500 sm:text-sm">{hint}</p>}
     </Card>
   )
 }

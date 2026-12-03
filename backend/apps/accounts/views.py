@@ -6,7 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import otp
-from .models import OtpPurpose, User
+from .models import AuditAction, AuditLog, OtpPurpose, User
 from .serializers import (
     EmailCodeSerializer,
     EmailSerializer,
@@ -31,7 +31,12 @@ def error(message, http_status=status.HTTP_400_BAD_REQUEST, **extra):
 
 
 class LoginView(APIView):
-    """POST /api/auth/login/  {email, password} -> {access, refresh, user}"""
+    """
+    POST /api/auth/login/  {email, password} -> {access, refresh, user}
+
+    JWT: send the access token as `Authorization: Bearer <access>`; when it expires,
+    POST the refresh token to /api/auth/refresh/ for a new one.
+    """
 
     permission_classes = [AllowAny]
     throttle_scope = "auth"
@@ -46,6 +51,7 @@ class LoginView(APIView):
 
         user = serializer.validated_data["user"]
         user_logged_in.send(sender=user.__class__, request=request, user=user)  # updates last_login
+        AuditLog.record(user, AuditAction.LOGIN, user.pk)
         return Response({**tokens_for(user), "user": UserSerializer(user).data})
 
 
@@ -55,7 +61,8 @@ class MeView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        return Response(UserSerializer(request.user).data)
+        user = User.objects.select_related("doctor_profile", "patient_profile").get(pk=request.user.pk)
+        return Response(UserSerializer(user).data)
 
 
 # --- Patient registration (with email code) ---------------------------------
@@ -84,7 +91,7 @@ class PatientRegisterView(APIView):
             pending.save(update_fields=["payload"])
         else:
             try:
-                otp.issue(email, OtpPurpose.REGISTER, name=payload["first_name"], payload=payload)
+                otp.issue(email, OtpPurpose.REGISTER, name=payload["full_name"].split(" ")[0], payload=payload)
             except otp.OtpError as exc:
                 return error(str(exc), status.HTTP_503_SERVICE_UNAVAILABLE)
             wait = otp.seconds_until_resend(otp.latest(email, OtpPurpose.REGISTER))
@@ -141,7 +148,7 @@ class ResendRegistrationCodeView(APIView):
             return error(f"Please wait {wait} seconds before asking for a new code.", 429, resend_in=wait)
 
         try:
-            otp.issue(email, OtpPurpose.REGISTER, name=pending.payload.get("first_name", ""), payload=pending.payload)
+            otp.issue(email, OtpPurpose.REGISTER, name=pending.payload.get("full_name", "").split(" ")[0], payload=pending.payload)
         except otp.OtpError as exc:
             return error(str(exc), status.HTTP_503_SERVICE_UNAVAILABLE)
         return Response({"detail": f"A new code was sent to {email}.", "resend_in": int(otp.RESEND_COOLDOWN.total_seconds())})
@@ -230,7 +237,7 @@ class ResetPasswordView(APIView):
             return error(expired)
 
         password = serializer.validated_data["password"]
-        check_new_password(password, email=user.email, first_name=user.first_name, last_name=user.last_name)
+        check_new_password(password, email=user.email, full_name=user.full_name)
         user.set_password(password)
         user.save(update_fields=["password"])
         return Response({"detail": "Your password was changed. Please log in with your new password."})

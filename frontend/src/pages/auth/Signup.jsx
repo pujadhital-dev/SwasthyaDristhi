@@ -2,19 +2,23 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import AuthLayout from '../../components/auth/AuthLayout'
 import PasswordStrength from '../../components/auth/PasswordStrength'
+import TagInput from '../../components/common/TagInput'
 import { register } from '../../services/authService'
+import { BLOOD_GROUPS } from '../../utils/format'
 
 
 // Local date as YYYY-MM-DD (used as the max for date of birth)
 const todayISO = () => new Date().toLocaleDateString('en-CA')
 
 const initialForm = {
-  first_name: '',
-  last_name: '',
+  full_name: '',
   email: '',
   phone: '',
-  date_of_birth: '',
+  dob: '',
   gender: '',
+  blood_group: '',
+  allergies: [],
+  chronic_conditions: [],
   password: '',
   confirm_password: '',
   agree: false,
@@ -31,8 +35,9 @@ function validate(form) {
   const e = {}
   const today = todayISO()
 
-  if (!form.first_name.trim()) e.first_name = 'First name is required.'
-  if (!form.last_name.trim()) e.last_name = 'Last name is required.'
+  const name = form.full_name.trim().replace(/\s+/g, ' ')
+  if (!name) e.full_name = 'Full name is required.'
+  else if (name.length < 2) e.full_name = 'Enter your full name.'
 
   if (!form.email.trim()) e.email = 'Email is required.'
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) e.email = 'Enter a valid email address.'
@@ -41,8 +46,9 @@ function validate(form) {
   if (!phone) e.phone = 'Phone number is required.'
   else if (!/^(\+977)?9\d{9}$/.test(phone)) e.phone = 'Enter a valid 10-digit mobile number (e.g. 98XXXXXXXX).'
 
-  if (!form.date_of_birth) e.date_of_birth = 'Date of birth is required.'
-  else if (form.date_of_birth > today) e.date_of_birth = 'Date of birth cannot be in the future.'
+  if (!form.dob) e.dob = 'Date of birth is required.'
+  else if (form.dob > today) e.dob = 'Date of birth cannot be in the future.'
+  else if (form.dob < '1900-01-01') e.dob = 'Enter a valid date of birth.'
 
   if (!form.gender) e.gender = 'Please select an option.'
 
@@ -54,7 +60,7 @@ function validate(form) {
   if (!form.confirm_password) e.confirm_password = 'Please confirm your password.'
   else if (form.confirm_password !== form.password) e.confirm_password = 'Passwords do not match.'
 
-  if (!form.agree) e.agree = 'You must accept the terms to continue.'
+  if (!form.agree) e.agree = 'You must give consent to continue.'
   return e
 }
 
@@ -103,18 +109,25 @@ export default function Signup() {
     setLoading(true)
     try {
       const res = await register({
-        first_name: form.first_name.trim(),
-        last_name: form.last_name.trim(),
+        full_name: form.full_name.trim().replace(/\s+/g, ' '),
         email: form.email.trim().toLowerCase(),
         phone: form.phone.replace(/[\s-]/g, ''),
-        date_of_birth: form.date_of_birth,
+        dob: form.dob,
         gender: form.gender,
+        blood_group: form.blood_group,
+        allergies: form.allergies,
+        chronic_conditions: form.chronic_conditions,
+        consent_given: form.agree,
         password: form.password,
       })
       // The account is created after the emailed code is verified.
       navigate('/verify-email', { state: { email: res.email, resendIn: res.resend_in } })
     } catch (err) {
-      if (err.fields && Object.keys(err.fields).length) setErrors(err.fields)
+      if (err.fields && Object.keys(err.fields).length) {
+        // The API calls the consent checkbox `consent_given`.
+        const { consent_given, ...rest } = err.fields
+        setErrors(consent_given ? { ...rest, agree: consent_given } : rest)
+      }
       setFormError(err.message)
     } finally {
       setLoading(false)
@@ -154,12 +167,11 @@ export default function Signup() {
         )}
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field id="first_name" label="First name" error={errors.first_name}>
-            <input {...inputProps('first_name')} autoComplete="given-name" placeholder="Ram" />
-          </Field>
-          <Field id="last_name" label="Last name" error={errors.last_name}>
-            <input {...inputProps('last_name')} autoComplete="family-name" placeholder="Sharma" />
-          </Field>
+          <div className="sm:col-span-2">
+            <Field id="full_name" label="Full name" error={errors.full_name}>
+              <input {...inputProps('full_name')} autoComplete="name" placeholder="Ram Bahadur Sharma" />
+            </Field>
+          </div>
 
           <div className="sm:col-span-2">
             <Field id="email" label="Email address" error={errors.email}>
@@ -170,8 +182,8 @@ export default function Signup() {
           <Field id="phone" label="Mobile number" error={errors.phone}>
             <input {...inputProps('phone')} type="tel" autoComplete="tel" inputMode="tel" placeholder="98XXXXXXXX" />
           </Field>
-          <Field id="date_of_birth" label="Date of birth" error={errors.date_of_birth}>
-            <input {...inputProps('date_of_birth')} type="date" max={today} autoComplete="bday" />
+          <Field id="dob" label="Date of birth" error={errors.dob}>
+            <input {...inputProps('dob')} type="date" min="1900-01-01" max={today} autoComplete="bday" />
           </Field>
 
           <fieldset className="sm:col-span-2">
@@ -207,6 +219,41 @@ export default function Signup() {
             </div>
             {errors.gender && <p className="mt-1.5 text-xs text-rose-600">{errors.gender}</p>}
           </fieldset>
+
+          <details className="group rounded-xl border border-slate-200 sm:col-span-2" open={Boolean(errors.blood_group || errors.allergies || errors.chronic_conditions)}>
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-medium text-slate-700">
+              <span>
+                Health details <span className="font-normal text-slate-400">(optional, you can add them later)</span>
+              </span>
+              <span className="text-slate-400 transition group-open:rotate-180" aria-hidden="true">▾</span>
+            </summary>
+            <div className="space-y-4 border-t border-slate-100 px-4 py-4">
+              <Field id="blood_group" label="Blood group" error={errors.blood_group}>
+                <select {...inputProps('blood_group')}>
+                  <option value="">Don’t know</option>
+                  {BLOOD_GROUPS.map((g) => (
+                    <option key={g}>{g}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field id="allergies" label="Allergies" error={errors.allergies}>
+                <TagInput
+                  id="allergies"
+                  value={form.allergies}
+                  onChange={(allergies) => setForm((f) => ({ ...f, allergies }))}
+                  placeholder="Type and press Enter, e.g. Penicillin"
+                />
+              </Field>
+              <Field id="chronic_conditions" label="Long-term conditions" error={errors.chronic_conditions}>
+                <TagInput
+                  id="chronic_conditions"
+                  value={form.chronic_conditions}
+                  onChange={(chronic_conditions) => setForm((f) => ({ ...f, chronic_conditions }))}
+                  placeholder="e.g. Diabetes, Hypertension"
+                />
+              </Field>
+            </div>
+          </details>
 
           <div className="sm:col-span-2">
             <Field id="password" label="Password" error={errors.password}>

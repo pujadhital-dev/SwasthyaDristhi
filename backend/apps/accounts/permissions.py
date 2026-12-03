@@ -12,7 +12,7 @@ class HasRole(BasePermission):
 
 
 class IsSuperAdmin(HasRole):
-    role = Role.SUPERADMIN
+    role = Role.ADMIN
 
 
 class IsDoctor(HasRole):

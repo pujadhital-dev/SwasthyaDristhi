@@ -13,7 +13,7 @@ import {
   Pagination,
   StatusBadge,
   TableSkeleton,
-} from '../../components/admin/ui'
+} from '../../components/ui'
 import { formatDate, genderLabel } from '../../utils/format'
 import { useToast } from '../../context/ToastContext'
 import useDebounce from '../../hooks/useDebounce'
@@ -27,7 +27,7 @@ function DoctorCell({ doctor }) {
     <div className="min-w-0">
       <p className="truncate text-base font-medium text-slate-800">Dr. {doctor.name}</p>
       <p className="truncate text-sm text-slate-500">
-        {doctor.specialization || 'General'}
+        {doctor.specialty || 'General'}
         {!doctor.is_active && ' · deactivated'}
       </p>
     </div>
@@ -163,7 +163,7 @@ export default function Patients() {
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name, email or phone"
+              placeholder="Search by name, patient ID, email or phone"
               aria-label="Search patients"
               className="input input-ok pl-9"
             />
@@ -241,7 +241,7 @@ export default function Patients() {
                       </div>
                       <p className="truncate text-sm text-slate-500">{p.email}</p>
                       <p className="mt-1 text-sm text-slate-500">
-                        {p.phone} · {p.age ?? '—'} yrs · {genderLabel(p.gender)}
+                        {p.patient_code} · {p.age ?? "—"} yrs · {genderLabel(p.gender)}
                       </p>
                     </div>
                   </div>
@@ -280,7 +280,8 @@ export default function Patients() {
                       </div>
                     </td>
                     <td className="px-5 py-3.5 whitespace-nowrap">
-                      <p className="text-slate-700 tabular-nums">{p.phone}</p>
+                      <p className="font-mono text-sm text-slate-700">{p.patient_code}</p>
+                      <p className="text-sm text-slate-500 tabular-nums">{p.phone}</p>
                       <p className="text-sm text-slate-500">
                         {p.age ?? '—'} yrs · {genderLabel(p.gender)}
                       </p>
@@ -292,7 +293,7 @@ export default function Patients() {
                       <StatusBadge active={p.is_active} />
                     </td>
                     <td className="hidden px-5 py-3.5 whitespace-nowrap text-slate-600 2xl:table-cell">
-                      {formatDate(p.date_joined)}
+                      {formatDate(p.created_at)}
                     </td>
                     <td className="px-5 py-3.5">
                       <RowActions patient={p} onAssign={setAssigning} onToggle={setToggling} />

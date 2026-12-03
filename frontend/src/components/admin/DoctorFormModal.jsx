@@ -2,19 +2,21 @@ import { useState } from 'react'
 import Icon from '../common/Icon'
 import { createDoctor, updateDoctor } from '../../services/adminService'
 import { useToast } from '../../context/ToastContext'
-import { Field, Modal, Spinner } from './ui'
+import { Field, Modal, Spinner } from '../ui'
 
 const EMPTY = {
-  first_name: '',
-  last_name: '',
+  full_name: '',
   email: '',
   phone: '',
-  specialization: '',
-  license_number: '',
+  nmc_number: '',
+  specialty: '',
+  qualification: '',
   password: '',
 }
 
-const SPECIALIZATIONS = [
+const QUALIFICATIONS = ['MBBS', 'MBBS, MD', 'MBBS, MS', 'MBBS, DM', 'MBBS, MCh', 'BDS', 'MDS']
+
+const SPECIALTIES = [
   'General Physician',
   'Cardiology',
   'Endocrinology',
@@ -38,7 +40,10 @@ function generatePassword() {
 
 function validate(form, isEdit) {
   const e = {}
-  if (!form.first_name.trim()) e.first_name = 'First name is required.'
+  if (form.full_name.trim().length < 2) e.full_name = 'Full name is required.'
+  const nmc = form.nmc_number.trim()
+  if (!nmc) e.nmc_number = 'NMC number is required.'
+  else if (!/^[A-Za-z0-9-]{2,30}$/.test(nmc)) e.nmc_number = 'Use only letters, numbers and dashes.'
   if (!isEdit) {
     if (!form.email.trim()) e.email = 'Email is required.'
     else if (!/^\S+@\S+\.\S+$/.test(form.email.trim())) e.email = 'Enter a valid email address.'
@@ -61,12 +66,12 @@ export default function DoctorFormModal({ open, onClose, onSaved, doctor = null 
     doctor
       ? {
           ...EMPTY,
-          first_name: doctor.first_name,
-          last_name: doctor.last_name,
+          full_name: doctor.full_name,
           email: doctor.email,
           phone: doctor.phone || '',
-          specialization: doctor.specialization || '',
-          license_number: doctor.license_number || '',
+          nmc_number: doctor.nmc_number || '',
+          specialty: doctor.specialty || '',
+          qualification: doctor.qualification || '',
         }
       : { ...EMPTY, password: generatePassword() },
   )
@@ -98,23 +103,23 @@ export default function DoctorFormModal({ open, onClose, onSaved, doctor = null 
     if (Object.keys(v).length) return
 
     const body = {
-      first_name: form.first_name.trim(),
-      last_name: form.last_name.trim(),
+      full_name: form.full_name.trim().replace(/\s+/g, ' '),
       phone: form.phone.replace(/[\s-]/g, ''),
-      specialization: form.specialization.trim(),
-      license_number: form.license_number.trim(),
+      nmc_number: form.nmc_number.trim().toUpperCase(),
+      specialty: form.specialty.trim(),
+      qualification: form.qualification.trim(),
     }
     setSaving(true)
     try {
       if (isEdit) {
         const saved = await updateDoctor(doctor.id, body)
-        toast(`Dr. ${saved.first_name}'s details were updated.`)
+        toast(`Dr. ${saved.full_name}'s details were updated.`)
         onSaved?.(saved)
         onClose()
       } else {
         const saved = await createDoctor({ ...body, email: form.email.trim().toLowerCase(), password: form.password })
         onSaved?.(saved)
-        setCreated({ name: `${saved.first_name} ${saved.last_name}`.trim(), email: saved.email, password: form.password })
+        setCreated({ name: saved.full_name, email: saved.email, password: form.password })
       }
     } catch (err) {
       if (err.fields && Object.keys(err.fields).length) setErrors(err.fields)
@@ -177,7 +182,7 @@ export default function DoctorFormModal({ open, onClose, onSaved, doctor = null 
       onClose={saving ? () => {} : onClose}
       title={isEdit ? 'Edit doctor' : 'Add a doctor'}
       description={
-        isEdit ? 'Update this doctor’s profile details.' : 'Create a login for a doctor at your clinic.'
+        isEdit ? 'Update this doctor’s profile details.' : 'Create a login for a doctor.'
       }
       footer={
         <>
@@ -199,14 +204,9 @@ export default function DoctorFormModal({ open, onClose, onSaved, doctor = null 
           </div>
         )}
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field id="doc-first_name" label="First name" error={errors.first_name}>
-            <input {...inputProps('first_name')} autoFocus autoComplete="off" placeholder="Sita" />
-          </Field>
-          <Field id="doc-last_name" label="Last name" error={errors.last_name} optional>
-            <input {...inputProps('last_name')} autoComplete="off" placeholder="Sharma" />
-          </Field>
-        </div>
+        <Field id="doc-full_name" label="Full name" error={errors.full_name}>
+          <input {...inputProps('full_name')} autoFocus autoComplete="off" placeholder="Sita Sharma" />
+        </Field>
 
         <Field
           id="doc-email"
@@ -225,27 +225,32 @@ export default function DoctorFormModal({ open, onClose, onSaved, doctor = null 
         </Field>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field id="doc-specialization" label="Specialization" error={errors.specialization} optional>
-            <input
-              {...inputProps('specialization')}
-              list="doc-specializations"
-              autoComplete="off"
-              placeholder="e.g. Cardiology"
-            />
-            <datalist id="doc-specializations">
-              {SPECIALIZATIONS.map((s) => (
-                <option key={s} value={s} />
-              ))}
-            </datalist>
+          <Field id="doc-nmc_number" label="NMC number" error={errors.nmc_number} hint="Nepal Medical Council registration.">
+            <input {...inputProps('nmc_number')} autoComplete="off" placeholder="e.g. 12345" />
           </Field>
           <Field id="doc-phone" label="Mobile number" error={errors.phone} optional>
             <input {...inputProps('phone')} type="tel" inputMode="tel" autoComplete="off" placeholder="98XXXXXXXX" />
           </Field>
         </div>
 
-        <Field id="doc-license_number" label="NMC license number" error={errors.license_number} optional>
-          <input {...inputProps('license_number')} autoComplete="off" placeholder="e.g. 12345" />
-        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field id="doc-specialty" label="Specialty" error={errors.specialty} optional>
+            <input {...inputProps('specialty')} list="doc-specialties" autoComplete="off" placeholder="e.g. Cardiology" />
+            <datalist id="doc-specialties">
+              {SPECIALTIES.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+          </Field>
+          <Field id="doc-qualification" label="Qualification" error={errors.qualification} optional>
+            <input {...inputProps('qualification')} list="doc-qualifications" autoComplete="off" placeholder="e.g. MBBS, MD" />
+            <datalist id="doc-qualifications">
+              {QUALIFICATIONS.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+          </Field>
+        </div>
 
         {!isEdit && (
           <Field

@@ -12,10 +12,10 @@ import {
   PageHeader,
   StatCard,
   TableSkeleton,
-} from '../../components/admin/ui'
+} from '../../components/ui'
 import { formatDate } from '../../utils/format'
 import { getStats } from '../../services/adminService'
-import { getCurrentUser } from '../../services/authService'
+import { firstName, getCurrentUser } from '../../services/authService'
 
 function greeting() {
   const h = new Date().getHours()
@@ -47,7 +47,7 @@ export default function Overview() {
   return (
     <div className="space-y-8">
       <PageHeader
-        title={`${greeting()}, ${user?.first_name || 'Admin'}`}
+        title={`${greeting()}, ${firstName(user) || 'Admin'}`}
         description={new Date().toLocaleDateString('en-GB', {
           weekday: 'long',
           day: 'numeric',
@@ -155,7 +155,7 @@ export default function Overview() {
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-base font-semibold text-slate-900">{p.full_name}</p>
                         <p className="truncate text-sm text-slate-500">
-                          Joined {formatDate(p.date_joined)} · {p.email}
+                          Joined {formatDate(p.created_at)} · {p.email}
                         </p>
                       </div>
                       {p.assigned_doctor ? (
@@ -214,7 +214,7 @@ export default function Overview() {
                             Dr. {d.name}
                             {!d.is_active && <span className="ml-2 text-sm font-medium text-slate-400">(deactivated)</span>}
                           </p>
-                          <p className="truncate text-sm text-slate-500">{d.specialization || 'General'}</p>
+                          <p className="truncate text-sm text-slate-500">{d.specialty || 'General'}</p>
                         </div>
                         <Link
                           to={`/admin/patients?doctor=${d.id}`}

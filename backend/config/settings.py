@@ -136,8 +136,10 @@ EMAIL_HOST = os.getenv("EMAIL_HOST", "smtp.gmail.com")
 EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
 EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "True").lower() in ("1", "true", "yes")
 EMAIL_TIMEOUT = 15
-DEFAULT_FROM_EMAIL = os.getenv(
-    "DEFAULT_FROM_EMAIL", f"SwasthyaDrishti <{EMAIL_HOST_USER or 'no-reply@swasthyadrishti.local'}>"
+# `or` (not a getenv default) so an empty `DEFAULT_FROM_EMAIL=` line in .env also falls back.
+DEFAULT_FROM_EMAIL = (
+    os.getenv("DEFAULT_FROM_EMAIL")
+    or f"SwasthyaDrishti <{EMAIL_HOST_USER or 'no-reply@swasthyadrishti.local'}>"
 )
 
 
