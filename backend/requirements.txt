@@ -5,3 +5,9 @@ djangorestframework==3.18.3
 djangorestframework_simplejwt==5.5.1
 pymongo==4.20.1
 python-dotenv==1.2.4
+# OCR (also needs the system packages: tesseract-ocr tesseract-ocr-nep)
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+pdfplumber==0.11.11
+pillow==13.0.0
+pytesseract==0.3.13

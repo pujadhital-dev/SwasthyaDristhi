@@ -30,7 +30,7 @@ def make_doctor(email, nmc):
     return user
 
 
-@override_settings(MEDIA_ROOT=TEMP_MEDIA)
+@override_settings(MEDIA_ROOT=TEMP_MEDIA, DOCUMENT_PROCESSING_ENABLED=False)
 class RecordsTests(TestCase):
     @classmethod
     def tearDownClass(cls):
@@ -171,6 +171,38 @@ class RecordsTests(TestCase):
         vital.refresh_from_db()
         self.assertEqual(vital.verified_by, self.doctor)
         self.assertEqual(self.client.get("/api/doctor/patients/").data[0]["unverified_count"], 0)
+
+    # --- Delete -------------------------------------------------------------------
+
+    def test_patient_deletes_own_document(self):
+        import os
+
+        self.client.force_authenticate(self.ram)
+        doc_id = self.upload(name="old.pdf").data["id"]
+        doc = MedicalDocument.objects.get(pk=doc_id)
+        path = doc.file.path
+        vital = VitalReading.objects.create(
+            patient=self.ram.patient_profile, type="hba1c", value=8.2, unit="%",
+            measured_at=timezone.localdate(), source=VitalSource.EXTRACTED, document=doc,
+        )
+        url = f"/api/patient/documents/{doc_id}/"
+
+        # Nobody else can delete it, not even the assigned doctor.
+        for user in (self.sita, self.doctor):
+            self.client.force_authenticate(user)
+            self.assertIn(self.client.delete(url).status_code, (403, 404))
+        self.assertTrue(MedicalDocument.objects.filter(pk=doc_id).exists())
+
+        self.client.force_authenticate(self.ram)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self.client.delete(url).status_code, 204)
+        self.assertFalse(MedicalDocument.objects.filter(pk=doc_id).exists())
+        self.assertFalse(os.path.exists(path))  # stored file removed too
+        vital.refresh_from_db()
+        self.assertIsNone(vital.document_id)  # the reading is kept
+        self.assertTrue(AuditLog.objects.filter(action="delete_document", target_id=doc.pk).exists())
+        self.assertEqual(self.client.delete(url).status_code, 404)
+        self.assertEqual(self.client.delete("/api/patient/documents/not-an-id/").status_code, 404)
 
     # --- File download ------------------------------------------------------------
 

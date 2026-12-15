@@ -8,6 +8,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
  * - data:    the response (null until it arrives)
  * - error:   a message to show, or ''
  * - reload:  fetch again (e.g. a "Try again" button)
+ * - refresh: fetch again quietly: no loading state, and a failed request keeps the old data
+ *            (for background polling)
  * - setData: change the list locally after an upload or edit, without refetching
  */
 export default function useApi(load, deps = []) {
@@ -36,9 +38,24 @@ export default function useApi(load, deps = []) {
     }
   }, [])
 
+  const refresh = useCallback(async () => {
+    const id = ++requestId.current
+    try {
+      const result = await loadRef.current()
+      if (id === requestId.current) {
+        setData(result)
+        setError('')
+      }
+    } catch {
+      // Keep showing the last good data; the next poll tries again.
+    } finally {
+      if (id === requestId.current) setLoading(false)
+    }
+  }, [])
+
   useEffect(() => {
     reload()
   }, deps) // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { data, loading, error, reload, setData }
+  return { data, loading, error, reload, refresh, setData }
 }

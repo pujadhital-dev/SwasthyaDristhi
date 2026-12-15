@@ -3,6 +3,7 @@ import { PageHeader } from '../../components/ui'
 import DocumentLibrary from '../../components/medical/DocumentLibrary'
 import { DOC_CATEGORIES } from '../../config/records'
 import useApi from '../../hooks/useApi'
+import useProcessingPoll from '../../hooks/useProcessingPoll'
 import { listDoctorDocuments, listMyPatients } from '../../services/recordsService'
 
 const selectClass = 'input input-ok py-2 text-sm md:w-48'
@@ -13,10 +14,11 @@ export default function DoctorDocuments() {
 
   // Patient and type filter on the server; search and status filter in DocumentLibrary.
   const { data: patients } = useApi(listMyPatients, [])
-  const { data, loading, error, reload } = useApi(
+  const { data, loading, error, reload, refresh } = useApi(
     () => listDoctorDocuments({ patient: patientId, category }),
     [patientId, category],
   )
+  useProcessingPoll(data, refresh)
 
   return (
     <div className="space-y-6">
@@ -27,6 +29,7 @@ export default function DoctorDocuments() {
         loading={loading && !data}
         error={error}
         onRetry={reload}
+        onChanged={refresh}
         showPatient
         hasServerFilters={Boolean(patientId || category)}
         emptyDescription="Uploads from your patients appear here."

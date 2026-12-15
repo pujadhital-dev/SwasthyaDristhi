@@ -3,8 +3,9 @@ Documents and vitals API.
 
     /api/patient/...  the logged-in patient's own records
     /api/doctor/...   records of patients actively assigned to the logged-in doctor
-    /api/documents/<id>/file/  the stored file, for the patient or their doctor
+    /api/documents/<id>/...    one document (details, file, reprocess), for the patient or their doctor
 """
+from django.db import transaction
 from django.db.models import Count, Max
 from django.http import FileResponse, Http404
 from django.utils import timezone
@@ -26,6 +27,7 @@ from .access import (
     patient_profile_of,
 )
 from .models import DocCategory, MedicalDocument, ProcessingStatus, VitalReading, VitalType
+from .processing import enqueue, reset_for_processing
 from .serializers import (
     DocumentSerializer,
     DocumentUploadSerializer,
@@ -82,7 +84,34 @@ class PatientDocumentListCreateView(APIView):
         serializer.is_valid(raise_exception=True)
         doc = serializer.save()
         AuditLog.record(request.user, AuditAction.UPLOAD_DOCUMENT, doc.pk)
+        enqueue(doc.pk)  # OCR runs in the background; the client polls the status
         return Response(DocumentSerializer(doc).data, status=status.HTTP_201_CREATED)
+
+
+class PatientDocumentDetailView(APIView):
+    """
+    DELETE /api/patient/documents/<id>/  -> 204
+    A patient deletes one of their own uploads: the database record and the stored file.
+    Readings that were read from it are kept (their document link becomes empty).
+    Doctors cannot delete documents.
+    """
+
+    permission_classes = [IsPatient]
+
+    def delete(self, request, pk):
+        if not is_object_id(pk):
+            raise Http404
+        doc = documents_of(patient_profile_of(request.user)).filter(pk=pk).first()
+        if doc is None:
+            raise Http404
+        storage, file_name, doc_pk = doc.file.storage, doc.file.name, doc.pk
+        doc.delete()
+        AuditLog.record(request.user, AuditAction.DELETE_DOCUMENT, doc_pk)
+        # Remove the file only once the record is gone for sure. A background OCR job still
+        # reading it simply finds nothing to update.
+        if file_name:
+            transaction.on_commit(lambda: storage.delete(file_name))
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class PatientVitalListCreateView(APIView):
@@ -247,12 +276,7 @@ class DocumentFileView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, pk):
-        if not is_object_id(pk):
-            raise Http404
-        doc = MedicalDocument.objects.filter(pk=pk).select_related("patient").first()
-        # Same 404 for "missing" and "not yours", so ids cannot be probed.
-        if doc is None or not can_view_patient_records(request.user, doc.patient):
-            raise Http404
+        doc = document_or_404(request.user, pk)
         try:
             handle = doc.file.open("rb")
         except FileNotFoundError:
@@ -261,3 +285,42 @@ class DocumentFileView(APIView):
         response["X-Content-Type-Options"] = "nosniff"
         response["Cache-Control"] = "private, no-store"
         return response
+
+
+def document_or_404(user, pk):
+    """The document if `user` may see it (its patient, or their assigned doctor). Same 404 for missing and forbidden."""
+    if not is_object_id(pk):
+        raise Http404
+    doc = MedicalDocument.objects.filter(pk=pk).select_related("patient", "patient__user").first()
+    if doc is None or not can_view_patient_records(user, doc.patient):
+        raise Http404
+    return doc
+
+
+class DocumentDetailView(APIView):
+    """GET /api/documents/<id>/  -> document with patient name and ocr_text"""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, pk):
+        doc = document_or_404(request.user, pk)
+        return Response(DocumentSerializer(doc, context={"with_patient": True, "with_text": True}).data)
+
+
+class DocumentReprocessView(APIView):
+    """
+    POST /api/documents/<id>/reprocess/  -> document (status "uploaded")
+    Reads a processed or failed document again. 409 while it is still waiting or being read.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, pk):
+        doc = document_or_404(request.user, pk)
+        if not reset_for_processing(doc.pk):
+            return Response(
+                {"detail": "This document is already being read."}, status=status.HTTP_409_CONFLICT
+            )
+        enqueue(doc.pk)
+        doc.refresh_from_db()
+        return Response(DocumentSerializer(doc, context={"with_patient": True}).data)

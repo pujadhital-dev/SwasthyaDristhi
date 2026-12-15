@@ -14,6 +14,8 @@ export function uploadDocument({ file, docCategory, documentDate }) {
   return apiFetch('/patient/documents/', { method: 'POST', body })
 }
 
+/** Delete one of the patient's own documents (record and stored file). */
+export const deleteDocument = (id) => apiFetch(`/patient/documents/${id}/`, { method: 'DELETE' })
 export const listMyVitals = (type) => apiFetch('/patient/vitals/', { params: { type } })
 export const addVital = (body) => apiFetch('/patient/vitals/', { method: 'POST', body })
 export const getMyDoctor = () => apiFetch('/patient/doctor/')
@@ -27,6 +29,10 @@ export const listDoctorDocuments = (params) => apiFetch('/doctor/documents/', { 
 export const verifyVital = (id) => apiFetch(`/doctor/vitals/${id}/verify/`, { method: 'POST' })
 
 // ---- Both roles ----
+/** One document with its extracted text (ocr_text) and patient name. */
+export const getDocument = (id) => apiFetch(`/documents/${id}/`)
+/** Read a processed or failed document again; returns it with status "uploaded". */
+export const reprocessDocument = (id) => apiFetch(`/documents/${id}/reprocess/`, { method: 'POST' })
 
 /**
  * Opens a stored document in a new tab. The file needs the JWT, so it is fetched

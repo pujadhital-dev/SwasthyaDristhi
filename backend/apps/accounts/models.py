@@ -152,6 +152,7 @@ class CareAssignment(models.Model):
 class AuditAction(models.TextChoices):
     LOGIN = "login", "Login"
     UPLOAD_DOCUMENT = "upload_document", "Upload document"
+    DELETE_DOCUMENT = "delete_document", "Delete document"
     ASSIGN_PATIENT = "assign_patient", "Assign patient"
     APPROVE_PRESCRIPTION = "approve_prescription", "Approve prescription"
 

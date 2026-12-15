@@ -7,6 +7,7 @@ import UploadDocumentModal from '../../components/patient/UploadDocumentModal'
 import { DocumentItem, SectionCard, VitalTile } from '../../components/medical'
 import { useToast } from '../../context/ToastContext'
 import useApi from '../../hooks/useApi'
+import useProcessingPoll from '../../hooks/useProcessingPoll'
 import { firstName, getCurrentUser } from '../../services/authService'
 import { getMyDoctor, listMyDocuments, listMyVitals } from '../../services/recordsService'
 import { latestByType } from '../../utils/records'
@@ -20,10 +21,11 @@ export default function PatientOverview() {
   const user = getCurrentUser()
   const toast = useToast()
   const [uploading, setUploading] = useState(false)
-  const { data, loading, error, reload, setData } = useApi(async () => {
+  const { data, loading, error, reload, refresh, setData } = useApi(async () => {
     const [documents, vitals, doctor] = await Promise.all([listMyDocuments(), listMyVitals(), getMyDoctor()])
     return { documents, vitals, doctor }
   }, [])
+  useProcessingPoll(data?.documents, refresh)
 
   const latest = latestByType(data?.vitals || [])
   const docs = data?.documents || []

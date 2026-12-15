@@ -13,6 +13,9 @@ SwasthyaDrishti is an AI-powered clinical assistant that helps patients manage m
 6. [API reference](#api-reference)
 7. [Implementation notes](#implementation-notes)
    - [Records: documents and vitals](#records-documents-and-vitals)
+   - [Document library](#document-library-doctor-documents-patient-my-records)
+   - [Deleting documents](#deleting-documents)
+   - [OCR](#ocr-reading-text-from-documents)
 8. [Changelog](#changelog)
 
 ---
@@ -30,6 +33,7 @@ SwasthyaDrishti is an AI-powered clinical assistant that helps patients manage m
 
 **Backend** (needs MongoDB running on `localhost:27017`):
 ```bash
+sudo apt install tesseract-ocr tesseract-ocr-nep   # OCR engine + Nepali; poppler is not needed
 cd backend
 python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
@@ -37,6 +41,7 @@ cp .env.example .env          # then fill in SECRET_KEY and, if you want real em
 python manage.py migrate      # run again after every pull that adds migrations
 python manage.py createsuperuser   # this account is the Super Admin
 python manage.py runserver
+python manage.py process_documents   # only if the server stopped while documents were being read
 ```
 
 **Frontend:**
@@ -69,11 +74,11 @@ cd frontend && npm run lint && npm run build
 | Sign-up with email code, login (JWT), forgot password | Done |
 | Super Admin dashboard: doctors, patients, assignments | Done |
 | Doctor and patient dashboards (UI) | Done |
-| Documents: upload, list, secure file download | Done |
+| Documents: upload, list, secure file download, delete (patient) | Done |
 | Vitals: manual entry, trends, doctor verification | Done |
 | Timeline (built from documents and vitals) | Done (prescriptions join it later) |
-| OCR: read text from uploaded documents | Next |
-| NLP: extract diagnoses, medicines, lab tests | To do |
+| OCR: read text from uploaded documents (English + Nepali) | Done |
+| NLP: extract diagnoses, medicines, lab tests | Next |
 | Risk flags | To do |
 | Chest X-ray analysis (computer vision) | To do |
 | AI prescription drafts, doctor review and approval | To do (UI uses sample data) |
@@ -134,6 +139,7 @@ All endpoints are under `/api/`. Send `Authorization: Bearer <access token>` unl
 |---|---|---|
 | GET | `patient/documents/` | Own documents, newest report date first |
 | POST | `patient/documents/` | Upload (multipart: `file`, `doc_category`, `document_date`) |
+| DELETE | `patient/documents/<id>/` | Delete one of your own documents (record + stored file). Doctors cannot delete |
 | GET | `patient/vitals/?type=bp` | Own readings, oldest first |
 | POST | `patient/vitals/` | `{type, value, value_2, measured_at}` |
 | GET | `patient/doctor/` | Assigned doctor, or `null` |
@@ -153,6 +159,8 @@ All endpoints are under `/api/`. Send `Authorization: Bearer <access token>` unl
 
 | Method | Path | Who | What |
 |---|---|---|---|
+| GET | `documents/<id>/` | the patient or their assigned doctor | One document with `ocr_text` and the patient's name |
+| POST | `documents/<id>/reprocess/` | the patient or their assigned doctor | Read a processed or failed document again. **409** while it is still waiting or being read |
 | GET | `documents/<id>/file/` | the patient or their assigned doctor | The stored file, after an access check |
 
 Patients are addressed by their **user id** in URLs. An unassigned or unknown patient answers **404** (not 403), so ids cannot be probed.
@@ -269,6 +277,96 @@ Changed files:
 
 Still on sample data: the prescription screens, labelled "Preview with sample data".
 
+### Deleting documents
+
+Only the **patient** can delete, and only their own uploads. A doctor cannot remove a patient's medical records, and neither can the Super Admin, who never handles records.
+
+**Backend**
+- **`views.py` → `PatientDocumentDetailView.delete`**: `DELETE /api/patient/documents/<id>/`. Looks the document up among the patient's own documents only, so someone else's id gives 404. Deletes the database record, writes a `delete_document` audit log entry, then removes the stored file with `transaction.on_commit`, so the file only goes once the record is gone for sure. Returns 204.
+- **Readings read from the document are kept.** `VitalReading.document` is `SET_NULL`, so the value stays in the patient's vitals and only loses its link.
+- **Deleting while OCR is running** is safe. The background job finds no document to update and stops quietly.
+- **`apps/accounts/models.py`**: new `AuditAction.DELETE_DOCUMENT` (migration `accounts/0004_audit_delete_document`).
+- **Test** `test_patient_deletes_own_document`: another patient and the assigned doctor cannot delete; the owner can. The file is removed from disk, the reading is kept with its link cleared, the audit log is written, and a second delete gives 404.
+
+**Frontend**
+- **`services/recordsService.js`**: `deleteDocument(id)`.
+- **`components/common/Icon.jsx`**: new `trash` icon.
+- **`DocumentLibrary.jsx`**: new prop `onDeleted(doc)`. When it is given (patient view only):
+  - each table row gets a trash button;
+  - the details panel gets a red **Delete** button;
+  - both open a confirmation dialog that explains what is removed.
+  - On success it closes the panel, shows a toast and calls `onDeleted`. On phones, delete from the details panel.
+- **`pages/patient/Records.jsx`**: passes `onDeleted`, which removes the document from the list without reloading.
+
+### OCR: reading text from documents
+
+**How it flows.** Upload → the document is saved as `uploaded` → after the database write commits, a background thread picks it up → `processing` → `done` (text stored in `ocr_text`) or `failed` (reason in `error_message`). The browser polls every 4 seconds while any document is still in progress.
+
+**How each file type is read:**
+
+| File | Method |
+|---|---|
+| `.txt` | Read as UTF-8 |
+| PDF with a text layer (made on a computer) | The page's own text, via `pdfplumber`: exact, no OCR |
+| Scanned PDF (no text layer) | Each page rendered at 300 dpi, cleaned up, then Tesseract. First 20 pages only (`OCR_MAX_PAGES`) |
+| JPG / PNG photo | EXIF rotation fixed, cleaned up, then Tesseract |
+| Chest X-ray category | Skipped: no text to read. The computer-vision step will handle these |
+
+Tesseract runs with `eng+nep` (English and Nepali/Devanagari together), the LSTM engine, and page layout mode 6 (one block read row by row). On a sample lab-report photo, mode 6 kept "HbA1c 8.2 %" on one line, while automatic layout (mode 3) misread "HbA1c" and lost the "%".
+
+**Settings** (`config/settings.py`, overridable in `.env`):
+
+| Setting | Default | What |
+|---|---|---|
+| `DOCUMENT_PROCESSING_ENABLED` | `True` | Start OCR in the background after upload (tests turn it off) |
+| `DOCUMENT_PROCESSING_WORKERS` | `2` | Background threads per server process |
+| `OCR_LANGUAGES` | `eng+nep` | Tesseract language packs. A missing pack is skipped with a warning in the log |
+| `TESSERACT_CMD` | empty | Full path to `tesseract`, only if it is not on PATH |
+| `OCR_MAX_PAGES` | `20` | Scanned PDF pages read per document |
+| `OCR_PSM` | `6` | Tesseract page layout mode: 6 = rows of a table, 4 = single column, 3 = automatic |
+
+**Limitation of threads:** if the server stops mid-read, those documents stay `uploaded`/`processing`. Run `python manage.py process_documents` to finish them.
+
+**Backend: `backend/apps/records/ocr.py`** (no database access, only text extraction)
+- **`extract_text(path, file_type)`**: entry point. Picks the reader for the file type and returns `OcrResult(text, method, pages)`. `method` is `text`, `pdf_text`, `ocr` or `pdf_text+ocr`. Raises `OcrError` with a message that is safe to show users.
+- **`_read_text_file(path)`**: decodes UTF-8 (bad bytes are replaced, not fatal).
+- **`_read_image(path)`**: opens the image with Pillow, applies the EXIF rotation that phones store, then calls `ocr_image`.
+- **`_open_pdf(path)`**: opens a PDF; a damaged or password-protected file becomes a clear `OcrError`.
+- **`_read_pdf(path)`**: per page: uses the text layer if it has at least 30 characters, otherwise renders the page and OCRs it.
+- **`ocr_languages()`**: compares `OCR_LANGUAGES` with the packs Tesseract has installed. Falls back to the ones present; raises `OcrError` if Tesseract or every pack is missing.
+- **`ocr_image(image, languages)`**: `preprocess` then Tesseract (`--oem 1 --psm OCR_PSM`, 120 s timeout per page).
+- **`preprocess(image)`**: grayscale → upscale to at least 1800 px wide → divide by a blurred copy to remove shadows and uneven lighting → denoise → black/white with Otsu's threshold → `deskew`.
+- **`deskew(bw)`**: measures the tilt of the text from the ink pixels and straightens it. Only tilts between 0.5° and 15° are corrected, so tables and upright pages are left alone.
+- **`clean_text(text)`**: Unicode NFC normalisation (Devanagari letters can be stored in more than one way), single spaces, no long runs of blank lines, capped at 200,000 characters.
+
+**Backend: `backend/apps/records/processing.py`** (the pipeline and the background threads)
+- **`enqueue(doc_id)`**: schedules processing with `transaction.on_commit`, so a thread never reads a document that is not saved yet. Does nothing when `DOCUMENT_PROCESSING_ENABLED` is off.
+- **`_get_executor()`**: one shared `ThreadPoolExecutor`, created on first use.
+- **`_run_in_thread(doc_id)`**: runs `process_document`, logs any crash, and closes the thread's database connection.
+- **`process_document(doc_id)`**: claims the document with a conditional update (`uploaded` → `processing`), so two workers never read the same file. Runs `extract_text` and stores the text or the failure. Empty text counts as failed ("Upload a clearer photo or scan"). Unexpected errors are logged and shown to users as a generic message. Returns `False` if the document was not waiting.
+- **`reset_for_processing(doc_id)`**: puts a `done` or `failed` document back to `uploaded`. Refuses one that is already waiting or being read.
+
+**Backend: other changes**
+- **`views.py`**:
+  - `document_or_404(user, pk)`: one access check (the patient or their assigned doctor; same 404 for missing and forbidden). Now also used by the file download.
+  - `DocumentDetailView`: `GET /api/documents/<id>/`.
+  - `DocumentReprocessView`: `POST /api/documents/<id>/reprocess/`.
+  - The upload view calls `enqueue` after saving.
+- **`serializers.py`**: `DocumentSerializer` takes `with_text` in its context to add `ocr_text`. Only the detail view sets it, so lists stay small.
+- **`management/commands/process_documents.py`**: `python manage.py process_documents` reads waiting and interrupted documents in the foreground. `--failed` also retries failed ones, `--all` re-reads everything, `--id` does one document.
+- **`test_ocr.py`** (16 tests): each file type, the PDF text layer vs scanned pages, chest X-ray skip, broken PDF, missing Tesseract, blank result, hidden internal errors, single processing, language fallback, image clean-up, queueing after commit, detail and reprocess API with access checks, the management command. One test runs real Tesseract and is skipped when it is not installed. Mocks are used elsewhere so the tests run without Tesseract.
+- **`requirements.txt`**: `pytesseract`, `pdfplumber`, `opencv-python-headless`, `numpy`, `pillow`.
+
+**Frontend**
+- **`hooks/useApi.js`**: new `refresh()`: refetches without a loading state, and keeps the old data if the request fails (for polling).
+- **`hooks/useProcessingPoll.js`**: `useProcessingPoll(docs, refresh)` calls `refresh` every 4 s while any document is `uploaded` or `processing`, and stops once none are. `isInProgress(doc)` is exported too. Used on patient Overview and My records, doctor Documents and Patient detail.
+- **`services/recordsService.js`**: `getDocument(id)`, `reprocessDocument(id)`.
+- **`components/medical/DocumentLibrary.jsx`**:
+  - The drawer keeps the selected document's id, so it updates live as polling brings new status.
+  - `ExtractedText({ doc })` loads the text from the detail endpoint and shows it in a scrollable box with a **Copy** button.
+  - `ReprocessButton({ doc, onChanged })` shows **Retry** for failed documents and **Read again** for processed ones.
+  - New prop `onChanged` lets the page refresh after a re-read.
+
 ### Document library (doctor Documents, patient My records)
 
 **`frontend/src/components/medical/DocumentLibrary.jsx`**: one component behind both pages.
@@ -290,6 +388,8 @@ Supporting changes:
 
 | Date | Change |
 |---|---|
+| 2026-12-15 | Patients can delete their own documents (record + file, audit logged, readings kept) |
+| 2026-12-15 | OCR for uploaded documents (English + Nepali): background threads, PDF text layer or Tesseract with image clean-up, detail and reprocess API, `process_documents` command, extracted text and Retry in the UI |
 | 2026-12-15 | Document library UI for doctor Documents and patient My records: status tabs, search, table view, details drawer |
 | 2026-12-15 | UI theme: brand colour changed from blue to green (light green tints, `--color-brand-*` in `index.css`), Inter font, restyled dashboard shell (sidebar active bar, breadcrumb top bar, no blur), flatter cards, accent-bar stat cards, underline tabs, compact badges and tables |
 | 2026-12-15 | Records: documents and vitals backend (`apps/records`), patient and doctor pages connected to it |

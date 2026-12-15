@@ -9,6 +9,7 @@ import VitalsCharts from '../../components/medical/VitalsCharts'
 import { DocumentItem, SectionCard, Timeline, VitalTile } from '../../components/medical'
 import { VITAL_TYPES } from '../../config/records'
 import useApi from '../../hooks/useApi'
+import useProcessingPoll from '../../hooks/useProcessingPoll'
 import { getPatient, listPatientDocuments, listPatientVitals } from '../../services/recordsService'
 import { buildTimeline, latestByType, unverified } from '../../utils/records'
 
@@ -24,10 +25,11 @@ function BackLink() {
 export default function PatientDetail() {
   const { id } = useParams()
   const [tab, setTab] = useState('summary')
-  const { data, loading, error, reload, setData } = useApi(async () => {
+  const { data, loading, error, reload, refresh, setData } = useApi(async () => {
     const [patient, documents, vitals] = await Promise.all([getPatient(id), listPatientDocuments(id), listPatientVitals(id)])
     return { patient, documents, vitals }
   }, [id])
+  useProcessingPoll(data?.documents, refresh)
 
   if (loading && !data) {
     return (

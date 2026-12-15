@@ -169,3 +169,20 @@ MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 # Medical files are not served from MEDIA_URL: they are sent by /api/documents/<id>/file/
 # after an access check (apps/records/views.py). Never add a public static() route for them.
+
+
+# --- Document processing (OCR) ------------------------------------------------
+# See apps/records/ocr.py and apps/records/processing.py.
+
+# Run OCR in background threads right after an upload. Tests turn this off and call the pipeline directly.
+DOCUMENT_PROCESSING_ENABLED = os.getenv("DOCUMENT_PROCESSING_ENABLED", "True").lower() in ("1", "true", "yes")
+DOCUMENT_PROCESSING_WORKERS = int(os.getenv("DOCUMENT_PROCESSING_WORKERS", "2"))
+# Tesseract language packs, joined with "+". "nep" = Nepali (Devanagari).
+OCR_LANGUAGES = os.getenv("OCR_LANGUAGES", "eng+nep")
+# Full path to the tesseract program, only needed when it is not on PATH.
+TESSERACT_CMD = os.getenv("TESSERACT_CMD", "")
+# Scanned PDFs: pages beyond this are not OCR'd (keeps one upload from blocking a worker for minutes).
+OCR_MAX_PAGES = int(os.getenv("OCR_MAX_PAGES", "20"))
+# Tesseract page layout mode: 6 = one block read row by row (best for table-style lab reports),
+# 4 = single column of mixed sizes, 3 = fully automatic.
+OCR_PSM = int(os.getenv("OCR_PSM", "6"))

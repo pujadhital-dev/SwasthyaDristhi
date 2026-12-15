@@ -1,10 +1,12 @@
 // Document library used by the doctor "Documents" page and the patient "My records" page:
 // status summary, toolbar (search + filters), table on desktop / cards on phones, and a details drawer.
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Icon from '../common/Icon'
-import { Drawer, EmptyState, ErrorState, TableSkeleton } from '../ui'
+import { ConfirmDialog, Drawer, EmptyState, ErrorState, Spinner, TableSkeleton } from '../ui'
 import { CategoryIcon, OpenFileButton, ProcessingBadge } from './index'
 import { DOC_CATEGORIES } from '../../config/records'
+import { useToast } from '../../context/ToastContext'
+import { deleteDocument, getDocument, reprocessDocument } from '../../services/recordsService'
 import { formatDate, formatFileSize, relativeDays } from '../../utils/format'
 
 // Status chips: "In progress" groups queued + reading.
@@ -46,6 +48,9 @@ function ResultSummary({ doc }) {
  * props:
  *  docs            documents to show (already filtered by any server-side filters)
  *  loading, error, onRetry
+ *  onChanged       called after a document is sent to be read again (parent refreshes its list)
+ *  onDeleted(doc)  when given, documents can be deleted (patient view); called after a delete
+ *                  so the parent removes it from its list
  *  showPatient     add a patient column (doctor view)
  *  filters         extra toolbar controls (e.g. patient / type selects), rendered after the search box
  *  hasServerFilters  true when the parent's filters are active, for the empty-state text
@@ -56,6 +61,8 @@ export default function DocumentLibrary({
   loading,
   error,
   onRetry,
+  onChanged,
+  onDeleted,
   showPatient = false,
   filters,
   hasServerFilters = false,
@@ -65,7 +72,28 @@ export default function DocumentLibrary({
 }) {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('')
-  const [selected, setSelected] = useState(null)
+  // Keep the id, not the object, so the drawer shows fresh data after each poll.
+  const [selectedId, setSelectedId] = useState(null)
+  const selected = docs.find((d) => d.id === selectedId) || null
+  const toast = useToast()
+  const [toDelete, setToDelete] = useState(null)
+  const [deleting, setDeleting] = useState(false)
+  const canDelete = Boolean(onDeleted)
+
+  async function confirmDelete() {
+    setDeleting(true)
+    try {
+      await deleteDocument(toDelete.id)
+      if (selectedId === toDelete.id) setSelectedId(null)
+      onDeleted(toDelete)
+      toast('Document deleted.')
+      setToDelete(null)
+    } catch (err) {
+      toast(err.message, 'error')
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   const counts = useMemo(
     () =>
@@ -167,7 +195,7 @@ export default function DocumentLibrary({
               {rows.map((d) => (
                 <tr
                   key={d.id}
-                  onClick={() => setSelected(d)}
+                  onClick={() => setSelectedId(d.id)}
                   className="cursor-pointer transition hover:bg-brand-50/40"
                 >
                   <td className="max-w-0 py-3 pr-3 pl-4">
@@ -196,8 +224,22 @@ export default function DocumentLibrary({
                     <ResultSummary doc={d} />
                   </td>
                   <td className="py-3 pr-4 pl-3">
-                    <div className="flex justify-end">
+                    <div className="flex justify-end gap-0.5">
                       <OpenFileButton doc={d} variant="icon" />
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            setToDelete(d)
+                          }}
+                          aria-label={`Delete ${d.file_name}`}
+                          title="Delete"
+                          className="grid size-8 cursor-pointer place-items-center rounded-md text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                        >
+                          <Icon name="trash" className="size-4" />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -211,7 +253,7 @@ export default function DocumentLibrary({
               <li key={d.id}>
                 <button
                   type="button"
-                  onClick={() => setSelected(d)}
+                  onClick={() => setSelectedId(d.id)}
                   className="flex w-full cursor-pointer gap-3 px-4 py-3.5 text-left hover:bg-slate-50"
                 >
                   <CategoryIcon category={d.doc_category} className="size-9" />
@@ -240,7 +282,27 @@ export default function DocumentLibrary({
         </>
       )}
 
-      <DocumentDrawer doc={selected} showPatient={showPatient} onClose={() => setSelected(null)} />
+      <DocumentDrawer
+        doc={selected}
+        showPatient={showPatient}
+        onClose={() => setSelectedId(null)}
+        onChanged={onChanged}
+        onDelete={canDelete ? setToDelete : undefined}
+      />
+
+      <ConfirmDialog
+        open={Boolean(toDelete)}
+        onClose={() => setToDelete(null)}
+        onConfirm={confirmDelete}
+        busy={deleting}
+        danger
+        title="Delete this document?"
+        message={
+          toDelete &&
+          `"${toDelete.file_name}" and the text read from it will be permanently removed. Your doctor will no longer see it. Readings already taken from it stay in your vitals.`
+        }
+        confirmLabel="Delete document"
+      />
     </div>
   )
 }
@@ -258,9 +320,90 @@ function SectionTitle({ children }) {
   return <h3 className="mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">{children}</h3>
 }
 
+/** The text read from a document, loaded on demand (lists do not carry it). */
+function ExtractedText({ doc }) {
+  const [state, setState] = useState({ text: null, error: '' })
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    let current = true
+    getDocument(doc.id)
+      .then((d) => current && setState({ text: d.ocr_text || '', error: '' }))
+      .catch((err) => current && setState({ text: null, error: err.message }))
+    return () => {
+      current = false
+    }
+  }, [doc.id])
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(state.text)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch {
+      // Clipboard blocked (e.g. not https): the text can still be selected by hand.
+    }
+  }
+
+  return (
+    <section>
+      <div className="mb-2 flex items-center justify-between">
+        <SectionTitle>Extracted text</SectionTitle>
+        {state.text && (
+          <button type="button" onClick={copy} className="-mt-2 cursor-pointer text-xs font-semibold text-brand-600 hover:text-brand-700">
+            {copied ? 'Copied' : 'Copy'}
+          </button>
+        )}
+      </div>
+      {state.error ? (
+        <p className="text-rose-600">{state.error}</p>
+      ) : state.text === null ? (
+        <div className="flex items-center gap-2 text-slate-500">
+          <Spinner /> Loading text…
+        </div>
+      ) : state.text ? (
+        <pre className="max-h-80 overflow-auto rounded-md border border-slate-200 bg-slate-50 p-3 font-sans text-[0.8rem] leading-relaxed whitespace-pre-wrap text-slate-700">
+          {state.text}
+        </pre>
+      ) : (
+        <p className="text-slate-500">No text in this document.</p>
+      )}
+      <p className="mt-1.5 text-xs text-slate-500">Read automatically (English and Nepali). Check it against the original file.</p>
+    </section>
+  )
+}
+
+/** Sends a processed or failed document to be read again. */
+function ReprocessButton({ doc, onChanged }) {
+  const toast = useToast()
+  const [busy, setBusy] = useState(false)
+  const failed = doc.processing_status === 'failed'
+
+  async function run() {
+    setBusy(true)
+    try {
+      await reprocessDocument(doc.id)
+      toast(failed ? 'Trying again.' : 'Reading the document again.')
+      await onChanged?.()
+    } catch (err) {
+      toast(err.message, 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <button type="button" onClick={run} disabled={busy} className="btn btn-secondary">
+      {busy ? <Spinner /> : <Icon name="refresh" className="size-4" />}
+      {failed ? 'Retry' : 'Read again'}
+    </button>
+  )
+}
+
 /** Details of one document: metadata and everything the pipeline extracted from it. */
-function DocumentDrawer({ doc, showPatient, onClose }) {
+function DocumentDrawer({ doc, showPatient, onClose, onChanged, onDelete }) {
   if (!doc) return null
+  const finished = doc.processing_status === 'done' || doc.processing_status === 'failed'
   const tests = labTests(doc)
   const diagnoses = doc.entities?.diagnoses || []
   const medicines = doc.entities?.medicines || []
@@ -274,9 +417,17 @@ function DocumentDrawer({ doc, showPatient, onClose }) {
       subtitle={cat.label}
       footer={
         <>
-          <button type="button" onClick={onClose} className="btn btn-secondary">
-            Close
-          </button>
+          {onDelete && (
+            <button
+              type="button"
+              onClick={() => onDelete(doc)}
+              className="btn mr-auto px-3 text-rose-600 hover:bg-rose-50"
+            >
+              <Icon name="trash" className="size-4" />
+              Delete
+            </button>
+          )}
+          {finished && doc.doc_category !== 'chest_xray' && <ReprocessButton doc={doc} onChanged={onChanged} />}
           <OpenFileButton doc={doc} variant="button" />
         </>
       }
@@ -400,8 +551,8 @@ function DocumentDrawer({ doc, showPatient, onClose }) {
           </section>
         )}
 
-        {doc.processing_status === 'done' && !tests.length && !doc.xray_finding && !diagnoses.length && !medicines.length && (
-          <p className="text-slate-500">Nothing structured was found in this document. Open the file to read it.</p>
+        {doc.processing_status === 'done' && doc.doc_category !== 'chest_xray' && (
+          <ExtractedText key={`${doc.id}-${doc.processing_status}`} doc={doc} />
         )}
       </div>
     </Drawer>

@@ -36,7 +36,11 @@ def number(value):
 
 
 class DocumentSerializer(serializers.Serializer):
-    """Read shape of a document. Pass context={"with_patient": True} to add the patient's name."""
+    """
+    Read shape of a document. Context flags:
+        with_patient  add the patient's name and code (doctor views)
+        with_text     add ocr_text (detail view only: lists stay small)
+    """
 
     def to_representation(self, doc):
         data = {
@@ -56,6 +60,8 @@ class DocumentSerializer(serializers.Serializer):
         if self.context.get("with_patient"):
             data["patient_name"] = doc.patient.user.full_name
             data["patient_code"] = doc.patient.patient_code
+        if self.context.get("with_text"):
+            data["ocr_text"] = doc.ocr_text
         return data
 
 

@@ -6,11 +6,13 @@ import DocumentLibrary from '../../components/medical/DocumentLibrary'
 import { DOC_CATEGORIES } from '../../config/records'
 import { useToast } from '../../context/ToastContext'
 import useApi from '../../hooks/useApi'
+import useProcessingPoll from '../../hooks/useProcessingPoll'
 import { listMyDocuments } from '../../services/recordsService'
 
 export default function PatientRecords() {
   const toast = useToast()
-  const { data, loading, error, reload, setData } = useApi(listMyDocuments, [])
+  const { data, loading, error, reload, refresh, setData } = useApi(listMyDocuments, [])
+  useProcessingPoll(data, refresh)
   const [category, setCategory] = useState('')
   const [uploading, setUploading] = useState(false)
 
@@ -35,6 +37,8 @@ export default function PatientRecords() {
         loading={loading && !data}
         error={error}
         onRetry={reload}
+        onChanged={refresh}
+        onDeleted={(doc) => setData((d) => (d || []).filter((x) => x.id !== doc.id))}
         hasServerFilters={Boolean(category)}
         emptyText="No records yet"
         emptyDescription="Upload a lab report, prescription or X-ray to start your timeline."
