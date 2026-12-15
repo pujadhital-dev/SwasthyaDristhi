@@ -32,7 +32,7 @@ export default function DoctorProfile() {
           )}
         </Card>
         <Card className="p-5 lg:col-span-2">
-          <h2 className="font-bold text-slate-900">Details</h2>
+          <h2 className="text-[0.95rem] font-semibold text-slate-900">Details</h2>
           <dl className="mt-2 divide-y divide-slate-100">
             <Row label="Full name" value={user?.full_name} />
             <Row label="Email" value={user?.email} />

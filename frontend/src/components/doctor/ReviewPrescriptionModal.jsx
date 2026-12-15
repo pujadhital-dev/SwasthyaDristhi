@@ -119,7 +119,7 @@ export default function ReviewPrescriptionModal({ rx, onClose, onDecision }) {
             <div className="mt-3">
               <MedicineTable medicines={rx.ai_draft.medicines} />
             </div>
-            <p className="mt-3 rounded-xl bg-slate-50 p-3 text-sm leading-relaxed text-slate-700">{rx.ai_draft.care_plan}</p>
+            <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm leading-relaxed text-slate-700">{rx.ai_draft.care_plan}</p>
             {rx.ai_draft.sources?.length > 0 && (
               <p className="mt-3 text-sm text-slate-500">
                 <span className="font-semibold text-slate-700">Based on:</span> {rx.ai_draft.sources.join(', ')}
@@ -134,7 +134,7 @@ export default function ReviewPrescriptionModal({ rx, onClose, onDecision }) {
             </h3>
             <div className="mt-3 space-y-2">
               {meds.map((m, i) => (
-                <div key={i} className="rounded-xl border border-slate-200 p-3">
+                <div key={i} className="rounded-lg border border-slate-200 p-3">
                   <div className="flex gap-2">
                     <input
                       value={m.name}

@@ -40,7 +40,7 @@ export default function PrescriptionCard({ rx, onReview, patientName, showAiLabe
         <div className="mt-4">
           <MedicineTable medicines={body.medicines} />
           {body.care_plan && (
-            <div className="mt-3 rounded-xl bg-slate-50 p-3">
+            <div className="mt-3 rounded-lg bg-slate-50 p-3">
               <p className="text-xs font-bold tracking-wide text-slate-500 uppercase">Care plan</p>
               <p className="mt-1 text-sm leading-relaxed text-slate-700">{body.care_plan}</p>
             </div>

@@ -8,7 +8,7 @@ export default function DoctorCard({ doctor }) {
     return (
       <Card className="p-5">
         <p className="text-sm font-semibold text-slate-500">Your doctor</p>
-        <div className="mt-3 flex items-start gap-3 rounded-xl bg-amber-50 p-3 text-amber-900">
+        <div className="mt-3 flex items-start gap-3 rounded-lg bg-amber-50 p-3 text-amber-900">
           <Icon name="clock" className="mt-0.5 size-5 flex-none" />
           <p className="text-sm">A doctor will be assigned to you soon. You can already upload your records.</p>
         </div>

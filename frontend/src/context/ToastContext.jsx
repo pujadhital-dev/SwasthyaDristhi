@@ -31,7 +31,7 @@ export function ToastProvider({ children }) {
           <div
             key={t.id}
             role="status"
-            className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-lift"
+            className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-lift"
           >
             <span
               className={`mt-0.5 grid size-6 flex-none place-items-center rounded-full ${

@@ -14,7 +14,7 @@ export default function PatientPrescriptions() {
       <PageHeader title="Prescriptions" description="Medicines and care plans approved by your doctor" />
       <SampleDataNote />
 
-      <p className="flex items-start gap-2 rounded-xl bg-health-50 px-4 py-3 text-sm text-health-700">
+      <p className="flex items-start gap-2 rounded-lg bg-health-50 px-4 py-3 text-sm text-health-700">
         <Icon name="shield" className="mt-0.5 size-4 flex-none" />
         Every prescription here was checked and approved by your doctor. Do not change doses without asking them.
       </p>

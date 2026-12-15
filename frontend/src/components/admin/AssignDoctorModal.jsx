@@ -127,7 +127,7 @@ export default function AssignDoctorModal({ open, onClose, patient, onSaved }) {
                     role="radio"
                     aria-checked={active}
                     onClick={() => setSelected(d.id)}
-                    className={`flex w-full cursor-pointer items-center gap-3 rounded-xl border p-3 text-left transition ${
+                    className={`flex w-full cursor-pointer items-center gap-3 rounded-lg border p-3 text-left transition ${
                       active
                         ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-500/15'
                         : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'

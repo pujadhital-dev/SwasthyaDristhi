@@ -75,8 +75,8 @@ export default function Overview() {
       ) : (
         <>
           {unassigned > 0 && (
-            <div className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center">
-              <span className="grid size-10 flex-none place-items-center rounded-xl bg-amber-100 text-amber-600">
+            <div className="flex flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center">
+              <span className="grid size-9 flex-none place-items-center rounded-md bg-amber-100 text-amber-600">
                 <Icon name="alert" className="size-5" />
               </span>
               <div className="flex-1">
@@ -130,9 +130,9 @@ export default function Overview() {
 
           <div className="grid gap-6 lg:grid-cols-5">
             <Card className="lg:col-span-3">
-              <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+              <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
                 <div>
-                  <h2 className="font-bold text-slate-900">Recent registrations</h2>
+                  <h2 className="text-[0.95rem] font-semibold text-slate-900">Recent registrations</h2>
                   <p className="text-base text-slate-500">The newest patients to sign up</p>
                 </div>
                 <Link to="/admin/patients" className="text-base font-semibold text-brand-600 hover:text-brand-700">
@@ -180,9 +180,9 @@ export default function Overview() {
             </Card>
 
             <Card className="lg:col-span-2">
-              <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+              <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
                 <div>
-                  <h2 className="font-bold text-slate-900">Doctor workload</h2>
+                  <h2 className="text-[0.95rem] font-semibold text-slate-900">Doctor workload</h2>
                   <p className="text-base text-slate-500">Patients assigned to each doctor</p>
                 </div>
                 <Link to="/admin/doctors" className="text-base font-semibold text-brand-600 hover:text-brand-700">

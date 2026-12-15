@@ -89,13 +89,13 @@ export default function UploadDocumentModal({ onClose, onUploaded }) {
             setDragging(false)
             pick(e.dataTransfer.files[0])
           }}
-          className={`rounded-2xl border-2 border-dashed p-6 text-center transition ${
+          className={`rounded-lg border-2 border-dashed p-6 text-center transition ${
             dragging ? 'border-brand-500 bg-brand-50' : 'border-slate-300 bg-slate-50'
           }`}
         >
           {file ? (
             <div className="flex items-center gap-3 text-left">
-              <span className="grid size-10 flex-none place-items-center rounded-xl bg-brand-100 text-brand-600">
+              <span className="grid size-10 flex-none place-items-center rounded-lg bg-brand-100 text-brand-600">
                 <Icon name={fileType(file) === 'image' ? 'image' : 'fileText'} className="size-5" />
               </span>
               <div className="min-w-0 flex-1">
@@ -108,7 +108,7 @@ export default function UploadDocumentModal({ onClose, onUploaded }) {
             </div>
           ) : (
             <>
-              <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-white text-brand-600 shadow-sm">
+              <span className="mx-auto grid size-12 place-items-center rounded-lg bg-white text-brand-600 shadow-sm">
                 <Icon name="upload" className="size-6" />
               </span>
               <p className="mt-3 font-semibold text-slate-900">Drag a file here</p>

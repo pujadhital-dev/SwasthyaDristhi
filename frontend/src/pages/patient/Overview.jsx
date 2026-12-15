@@ -103,7 +103,7 @@ export default function PatientOverview() {
                 { to: '/patient/timeline', icon: 'timeline', label: 'See my health timeline' },
                 { to: '/patient/profile', icon: 'user', label: 'Update allergies & conditions' },
               ].map((a) => (
-                <Link key={a.to} to={a.to} className="flex items-center gap-3 rounded-xl border border-slate-200 p-3 text-sm font-semibold text-slate-700 hover:border-brand-300 hover:bg-brand-50">
+                <Link key={a.to} to={a.to} className="flex items-center gap-3 rounded-lg border border-slate-200 p-3 text-sm font-semibold text-slate-700 hover:border-brand-300 hover:bg-brand-50">
                   <Icon name={a.icon} className="size-5 text-brand-600" />
                   <span className="flex-1">{a.label}</span>
                   <Icon name="chevronRight" className="size-4 text-slate-400" />

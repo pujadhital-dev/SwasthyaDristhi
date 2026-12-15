@@ -12,7 +12,7 @@ const avatarTones = [
   'bg-health-100 text-health-700',
   'bg-amber-100 text-amber-700',
   'bg-violet-100 text-violet-700',
-  'bg-sky-100 text-sky-700',
+  'bg-teal-100 text-teal-700',
   'bg-rose-100 text-rose-700',
 ]
 
@@ -20,7 +20,7 @@ export function Avatar({ name, size = 'size-10', className = '' }) {
   const tone = avatarTones[[...name].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % avatarTones.length]
   return (
     <span
-      className={`grid flex-none place-items-center rounded-full text-sm font-bold ${size} ${tone} ${className}`}
+      className={`grid flex-none place-items-center rounded-full text-xs font-semibold ${size} ${tone} ${className}`}
       aria-hidden="true"
     >
       {initials(name)}
@@ -39,7 +39,7 @@ const badgeTones = {
 export function Badge({ tone = 'gray', children, dot = false }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold whitespace-nowrap ring-1 ring-inset ${badgeTones[tone]}`}
+      className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset ${badgeTones[tone]}`}
     >
       {dot && <span className="size-1.5 rounded-full bg-current" />}
       {children}
@@ -60,43 +60,43 @@ export function StatusBadge({ active }) {
 }
 
 export function Card({ className = '', children }) {
-  return <div className={`rounded-2xl border border-slate-200/80 bg-white shadow-soft ${className}`}>{children}</div>
+  return <div className={`rounded-lg border border-slate-200 bg-white shadow-soft ${className}`}>{children}</div>
 }
 
 export function PageHeader({ title, description, actions }) {
   return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-end sm:justify-between">
       <div>
-        <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight text-slate-900 sm:text-3xl">{title}</h1>
-        {description && <p className="mt-1.5 text-base text-slate-500">{description}</p>}
+        <h1 className="text-xl leading-tight font-semibold tracking-tight text-slate-900 sm:text-2xl">{title}</h1>
+        {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
   )
 }
 
+// Thin accent bar on the left edge of a stat card; keeps the card itself neutral.
 const statTones = {
-  blue: 'bg-brand-50 text-brand-600',
-  green: 'bg-health-50 text-health-600',
-  amber: 'bg-amber-50 text-amber-600',
-  violet: 'bg-violet-50 text-violet-600',
+  blue: 'bg-brand-500',
+  green: 'bg-health-500',
+  amber: 'bg-amber-500',
+  violet: 'bg-violet-500',
 }
 
 export function StatCard({ icon, label, value, hint, tone = 'blue', loading }) {
   return (
-    <Card className="p-4 sm:p-5">
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-sm font-semibold text-slate-600 sm:text-base">{label}</p>
-        <span className={`grid size-9 flex-none place-items-center rounded-xl sm:size-12 ${statTones[tone]}`}>
-          <Icon name={icon} className="size-5 sm:size-6" />
-        </span>
+    <Card className="relative overflow-hidden p-4 sm:p-5">
+      <span className={`absolute inset-y-0 left-0 w-1 ${statTones[tone]}`} aria-hidden="true" />
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">{label}</p>
+        <Icon name={icon} className="size-4 flex-none text-slate-400" />
       </div>
       {loading ? (
-        <div className="mt-2 h-9 w-16 animate-pulse rounded-lg bg-slate-100" />
+        <div className="mt-3 h-8 w-16 animate-pulse rounded bg-slate-100" />
       ) : (
-        <p className="mt-1 text-3xl font-bold tracking-tight text-slate-900 tabular-nums sm:text-4xl">{value}</p>
+        <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums sm:text-3xl">{value}</p>
       )}
-      {hint && <p className="mt-1.5 text-xs text-slate-500 sm:text-sm">{hint}</p>}
+      {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
     </Card>
   )
 }
@@ -113,11 +113,11 @@ export function Spinner({ className = 'size-4' }) {
 export function EmptyState({ icon = 'search', title, description, action }) {
   return (
     <div className="flex flex-col items-center px-6 py-14 text-center">
-      <span className="grid size-12 place-items-center rounded-2xl bg-slate-100 text-slate-400">
+      <span className="grid size-11 place-items-center rounded-lg border border-slate-200 bg-slate-50 text-slate-400">
         <Icon name={icon} className="size-6" />
       </span>
-      <p className="mt-4 font-semibold text-slate-900">{title}</p>
-      {description && <p className="mt-1 max-w-sm text-base text-slate-500">{description}</p>}
+      <p className="mt-4 text-sm font-semibold text-slate-900">{title}</p>
+      {description && <p className="mt-1 max-w-sm text-sm text-slate-500">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>
   )
@@ -126,7 +126,7 @@ export function EmptyState({ icon = 'search', title, description, action }) {
 export function ErrorState({ message, onRetry }) {
   return (
     <div className="flex flex-col items-center px-6 py-14 text-center">
-      <span className="grid size-12 place-items-center rounded-2xl bg-rose-50 text-rose-500">
+      <span className="grid size-11 place-items-center rounded-lg border border-rose-100 bg-rose-50 text-rose-500">
         <Icon name="alert" className="size-6" />
       </span>
       <p className="mt-4 font-semibold text-slate-900">Could not load data</p>
@@ -163,7 +163,7 @@ export function Pagination({ page, pageSize, count, onChange }) {
   const to = Math.min(page * pageSize, count)
   return (
     <div className="flex items-center justify-between gap-4 border-t border-slate-100 px-5 py-3.5">
-      <p className="text-base text-slate-500">
+      <p className="text-sm text-slate-500">
         <span className="font-medium text-slate-700">{from}</span>–<span className="font-medium text-slate-700">{to}</span>{' '}
         of <span className="font-medium text-slate-700">{count}</span>
       </p>
@@ -177,7 +177,7 @@ export function Pagination({ page, pageSize, count, onChange }) {
         >
           <Icon name="chevronLeft" className="size-4" />
         </button>
-        <span className="px-2 text-base text-slate-600 tabular-nums">
+        <span className="px-2 text-sm text-slate-600 tabular-nums">
           {page} / {pages}
         </span>
         <button
@@ -210,19 +210,19 @@ export function Modal({ open, onClose, title, description, children, footer, siz
   if (!open) return null
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-6">
-      <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-[2px]" onClick={onClose} aria-hidden="true" />
+      <div className="absolute inset-0 bg-slate-950/45" onClick={onClose} aria-hidden="true" />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
-        className={`relative flex max-h-[92vh] w-full flex-col rounded-t-2xl bg-white shadow-lift sm:rounded-2xl ${size}`}
+        className={`relative flex max-h-[92vh] w-full flex-col rounded-t-xl bg-white shadow-lift sm:rounded-lg ${size}`}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
+        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4">
           <div>
-            <h2 id="modal-title" className="text-xl font-bold text-slate-900">
+            <h2 id="modal-title" className="text-lg font-semibold text-slate-900">
               {title}
             </h2>
-            {description && <p className="mt-0.5 text-base text-slate-500">{description}</p>}
+            {description && <p className="mt-0.5 text-sm text-slate-500">{description}</p>}
           </div>
           <button
             type="button"
@@ -234,7 +234,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
           </button>
         </div>
         <div className="overflow-y-auto px-6 py-5">{children}</div>
-        {footer && <div className="flex justify-end gap-2 border-t border-slate-100 px-6 py-4">{footer}</div>}
+        {footer && <div className="flex justify-end gap-2 rounded-b-lg border-t border-slate-200 bg-slate-50 px-6 py-3.5">{footer}</div>}
       </div>
     </div>
   )
@@ -272,7 +272,7 @@ export function ConfirmDialog({ open, onClose, onConfirm, title, message, confir
 export function Field({ id, label, error, hint, optional, children }) {
   return (
     <div>
-      <label htmlFor={id} className="mb-2 flex items-baseline justify-between text-base font-medium text-slate-700">
+      <label htmlFor={id} className="mb-1.5 flex items-baseline justify-between text-sm font-medium text-slate-700">
         {label}
         {optional && <span className="text-sm font-normal text-slate-400">Optional</span>}
       </label>
@@ -282,6 +282,53 @@ export function Field({ id, label, error, hint, optional, children }) {
       ) : (
         hint && <p className="mt-1.5 text-sm text-slate-500">{hint}</p>
       )}
+    </div>
+  )
+}
+
+/** Right-hand side panel (full width on phones) for viewing one item's details. */
+export function Drawer({ open, onClose, title, subtitle, children, footer }) {
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e) => e.key === 'Escape' && onClose()
+    document.addEventListener('keydown', onKey)
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.body.style.overflow = overflow
+    }
+  }, [open, onClose])
+
+  if (!open) return null
+  return (
+    <div className="fixed inset-0 z-50">
+      <div className="absolute inset-0 bg-slate-950/45" onClick={onClose} aria-hidden="true" />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="drawer-title"
+        className="absolute inset-y-0 right-0 flex w-full max-w-lg flex-col border-l border-slate-200 bg-white shadow-lift"
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+          <div className="min-w-0">
+            <h2 id="drawer-title" className="truncate text-base font-semibold text-slate-900">
+              {title}
+            </h2>
+            {subtitle && <p className="mt-0.5 truncate text-sm text-slate-500">{subtitle}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="-m-1 cursor-pointer rounded-md p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          >
+            <Icon name="close" className="size-5" />
+          </button>
+        </div>
+        <div className="flex-1 overflow-y-auto px-5 py-5">{children}</div>
+        {footer && <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-5 py-3.5">{footer}</div>}
+      </div>
     </div>
   )
 }

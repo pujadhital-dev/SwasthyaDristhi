@@ -12,8 +12,8 @@ export function SampleDataNote({
   children = 'Prescriptions and risk flags will appear here once those features are connected.',
 }) {
   return (
-    <div className="flex items-start gap-2.5 rounded-xl border border-dashed border-slate-300 bg-white px-4 py-3 text-sm text-slate-600">
-      <Icon name="sparkles" className="mt-0.5 size-4 flex-none text-brand-500" />
+    <div className="flex items-start gap-2.5 rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-600">
+      <Icon name="info" className="mt-0.5 size-4 flex-none text-slate-400" />
       <p>
         <span className="font-semibold text-slate-800">Preview with sample data.</span> {children}
       </p>
@@ -71,14 +71,17 @@ export function RxStatusBadge({ status }) {
 export function CategoryIcon({ category, className = 'size-10' }) {
   const c = DOC_CATEGORIES[category] || DOC_CATEGORIES.other
   return (
-    <span className={`grid flex-none place-items-center rounded-xl bg-brand-50 text-brand-600 ${className}`}>
+    <span className={`grid flex-none place-items-center rounded-md border border-brand-100 bg-brand-50 text-brand-700 ${className}`}>
       <Icon name={c.icon} className="size-5" />
     </span>
   )
 }
 
-/** Opens the stored file in a new tab (the request carries the login token). */
-function OpenFileButton({ doc }) {
+/**
+ * Opens the stored file in a new tab (the request carries the login token).
+ * variant: 'link' (text link), 'icon' (square icon button) or 'button' (secondary button).
+ */
+export function OpenFileButton({ doc, variant = 'link' }) {
   const toast = useToast()
   const [opening, setOpening] = useState(false)
 
@@ -93,14 +96,36 @@ function OpenFileButton({ doc }) {
     }
   }
 
+  const icon = opening ? <Spinner /> : <Icon name="eye" className="size-4" />
+  if (variant === 'icon') {
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation()
+          open()
+        }}
+        disabled={opening}
+        aria-label={`Open ${doc.file_name}`}
+        title="Open file"
+        className="grid size-8 cursor-pointer place-items-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-60"
+      >
+        {icon}
+      </button>
+    )
+  }
   return (
     <button
       type="button"
       onClick={open}
       disabled={opening}
-      className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-semibold text-brand-600 hover:text-brand-700 disabled:opacity-60"
+      className={
+        variant === 'button'
+          ? 'btn btn-secondary'
+          : 'inline-flex cursor-pointer items-center gap-1.5 text-sm font-semibold text-brand-600 hover:text-brand-700 disabled:opacity-60'
+      }
     >
-      {opening ? <Spinner /> : <Icon name="eye" className="size-4" />}
+      {icon}
       Open file
     </button>
   )
@@ -116,7 +141,7 @@ export function DocumentItem({ doc, patientName, onOpen }) {
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="truncate font-semibold text-slate-900">{doc.file_name}</p>
+            <p className="truncate text-sm font-semibold text-slate-900">{doc.file_name}</p>
             <p className="text-sm text-slate-500">
               {patientName && <span className="font-medium text-slate-700">{patientName} · </span>}
               {cat.label} · Report date {formatDate(doc.document_date)}
@@ -181,12 +206,13 @@ export function VitalTile({ vital, type }) {
       (type === 'hba1c' && vital.value >= 6.5) ||
       (type === 'spo2' && vital.value < 95))
   return (
-    <Card className="p-4">
+    <Card className="relative overflow-hidden p-4">
+      <span className={`absolute inset-y-0 left-0 w-1 ${high ? 'bg-rose-500' : 'bg-brand-500'}`} aria-hidden="true" />
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-slate-600">{meta.label}</p>
-        <Icon name={meta.icon} className="size-5 text-slate-400" />
+        <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">{meta.label}</p>
+        <Icon name={meta.icon} className="size-4 text-slate-400" />
       </div>
-      <p className="mt-1 text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
+      <p className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
         {value} <span className="text-sm font-medium text-slate-500">{vital && meta.unit}</span>
       </p>
       <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
@@ -210,7 +236,7 @@ export function MedicineTable({ medicines = [] }) {
     <>
       <ul className="space-y-2 sm:hidden">
         {medicines.map((m, i) => (
-          <li key={`${m.name}-${i}`} className="rounded-xl border border-slate-200 p-3">
+          <li key={`${m.name}-${i}`} className="rounded-md border border-slate-200 p-3">
             <p className="flex items-center gap-2 font-semibold text-slate-900">
               <Icon name="pill" className="size-4 text-brand-500" />
               {m.name} <span className="font-medium text-slate-600">{m.dose}</span>
@@ -220,9 +246,9 @@ export function MedicineTable({ medicines = [] }) {
           </li>
         ))}
       </ul>
-      <div className="hidden overflow-x-auto rounded-xl border border-slate-200 sm:block">
+      <div className="hidden overflow-x-auto rounded-md border border-slate-200 sm:block">
         <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-slate-500">
+          <thead className="border-b border-slate-200 bg-slate-50 text-xs tracking-wide text-slate-500 uppercase">
             <tr>
               <th className="px-3 py-2 font-semibold">Medicine</th>
               <th className="px-3 py-2 font-semibold">Dose</th>
@@ -262,9 +288,9 @@ export function TagList({ items, empty = 'None recorded', tone = 'gray' }) {
 export function SectionCard({ title, description, action, children, className = '' }) {
   return (
     <Card className={className}>
-      <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+      <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5">
         <div className="min-w-0">
-          <h2 className="font-bold text-slate-900">{title}</h2>
+          <h2 className="text-[0.95rem] font-semibold text-slate-900">{title}</h2>
           {description && <p className="text-sm text-slate-500">{description}</p>}
         </div>
         {action}

@@ -7,7 +7,7 @@ export default function MobileNav({ config, badges = {} }) {
   return (
     <nav
       aria-label="Quick navigation"
-      className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       <ul className="mx-auto flex max-w-lg">
         {items.map((item) => (
@@ -17,7 +17,7 @@ export default function MobileNav({ config, badges = {} }) {
               end={item.to === config.home}
               className={({ isActive }) =>
                 `relative flex flex-col items-center gap-0.5 py-2.5 text-[0.7rem] font-semibold ${
-                  isActive ? 'text-brand-600' : 'text-slate-500'
+                  isActive ? 'text-brand-700' : 'text-slate-500'
                 }`
               }
             >

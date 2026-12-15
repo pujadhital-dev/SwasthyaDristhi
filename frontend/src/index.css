@@ -1,20 +1,20 @@
 @import 'tailwindcss';
 
 /* ===== SwasthyaDrishti theme =====
-   Brand: trust blue (primary) + deep navy (dark surfaces) + clinical emerald (health / success).
-   Neutrals use Tailwind's built-in slate scale; alerts use rose / amber. */
+   Brand: fresh clinical green (primary, light green tints for surfaces) + deep forest (dark surfaces).
+   Health / success uses emerald. Neutrals use Tailwind's slate scale; alerts use rose / amber. */
 @theme {
-  --color-brand-50: #eef4ff;
-  --color-brand-100: #dbe6fe;
-  --color-brand-200: #bfd3fe;
-  --color-brand-300: #93b4fd;
-  --color-brand-400: #608bfa;
-  --color-brand-500: #3b67f5;
-  --color-brand-600: #2449e0;
-  --color-brand-700: #1d39c4;
-  --color-brand-800: #1d329e;
-  --color-brand-900: #1c2f7c;
-  --color-brand-950: #0b1437;
+  --color-brand-50: #f1f9f3;
+  --color-brand-100: #e0f2e5;
+  --color-brand-200: #c3e5cd;
+  --color-brand-300: #97d1a8;
+  --color-brand-400: #63b67d;
+  --color-brand-500: #3f9a5e;
+  --color-brand-600: #2c7e4a;
+  --color-brand-700: #24653d;
+  --color-brand-800: #1f5133;
+  --color-brand-900: #1b432b;
+  --color-brand-950: #0c2416;
 
   --color-health-50: #ecfdf6;
   --color-health-100: #d1fae9;
@@ -23,10 +23,13 @@
   --color-health-600: #059669;
   --color-health-700: #047857;
 
-  --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
-  --shadow-soft: 0 1px 2px rgb(15 23 42 / 0.04), 0 8px 24px -6px rgb(15 23 42 / 0.08);
-  --shadow-lift: 0 2px 4px rgb(15 23 42 / 0.04), 0 24px 48px -12px rgb(29 57 196 / 0.22);
+  --shadow-soft: 0 1px 2px rgb(15 23 42 / 0.05);
+  --shadow-lift: 0 4px 6px -2px rgb(15 23 42 / 0.05), 0 16px 32px -8px rgb(15 23 42 / 0.16);
+
+  /* Light green-tinted canvas behind dashboard cards. */
+  --color-canvas: #f5f8f6;
 }
 
 @layer base {
@@ -50,16 +53,16 @@
   }
 
   .btn {
-    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-transparent px-5 py-2.5 text-[0.95rem] font-semibold whitespace-nowrap transition duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-md border border-transparent px-4 py-2.5 text-[0.9rem] font-semibold whitespace-nowrap transition duration-150 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60;
   }
   .btn-lg {
     @apply px-6 py-3.5 text-base;
   }
   .btn-primary {
-    @apply bg-brand-600 text-white shadow-sm shadow-brand-600/25 hover:bg-brand-700;
+    @apply bg-brand-600 text-white shadow-xs hover:bg-brand-700;
   }
   .btn-secondary {
-    @apply border-slate-300 bg-white text-slate-800 hover:border-slate-400 hover:bg-slate-50;
+    @apply border-slate-300 bg-white text-slate-700 shadow-xs hover:bg-slate-50 hover:text-slate-900;
   }
   .btn-white {
     @apply bg-white text-brand-800 hover:bg-brand-50;
@@ -73,7 +76,7 @@
   }
 
   .input {
-    @apply w-full rounded-lg border bg-white px-4 py-3 text-base text-slate-900 shadow-xs transition placeholder:text-slate-400 focus:ring-4 focus:outline-none;
+    @apply w-full rounded-md border bg-white px-3.5 py-2.5 text-base text-slate-900 shadow-xs transition placeholder:text-slate-400 focus:ring-4 focus:outline-none;
   }
   .input-ok {
     @apply border-slate-300 focus:border-brand-500 focus:ring-brand-500/15;

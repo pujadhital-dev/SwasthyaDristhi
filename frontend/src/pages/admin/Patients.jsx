@@ -254,9 +254,9 @@ export default function Patients() {
             </ul>
 
             {/* Desktop: table */}
-            <table className="hidden w-full text-left text-base xl:table">
+            <table className="hidden w-full text-left text-sm xl:table">
               <thead>
-                <tr className="border-b border-slate-100 text-[0.8rem] font-semibold tracking-wide whitespace-nowrap text-slate-500 uppercase">
+                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold tracking-wide whitespace-nowrap text-slate-500 uppercase">
                   <th className="px-5 py-3 font-semibold">Patient</th>
                   <th className="px-5 py-3 font-semibold">Details</th>
                   <th className="px-5 py-3 font-semibold">Assigned doctor</th>

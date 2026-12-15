@@ -142,11 +142,11 @@ export default function DoctorFormModal({ open, onClose, onSaved, doctor = null 
           </button>
         }
       >
-        <div className="flex items-center gap-3 rounded-xl bg-health-50 p-4 text-health-700">
+        <div className="flex items-center gap-3 rounded-lg bg-health-50 p-4 text-health-700">
           <Icon name="checkCircle" className="size-6 flex-none" />
           <p className="text-base font-medium">Dr. {created.name} can now log in with these details.</p>
         </div>
-        <dl className="mt-5 space-y-3 rounded-xl border border-slate-200 p-4 text-base">
+        <dl className="mt-5 space-y-3 rounded-lg border border-slate-200 p-4 text-base">
           <div className="flex justify-between gap-4">
             <dt className="text-slate-500">Email</dt>
             <dd className="font-medium break-all text-slate-900">{created.email}</dd>

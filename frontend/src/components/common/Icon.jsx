@@ -1,6 +1,12 @@
 // Small inline SVG icon set (24×24, stroke-based) so the UI needs no icon library.
 const paths = {
   check: <path d="M20 6 9 17l-5-5" />,
+  info: (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 16v-4M12 8h.01" />
+    </>
+  ),
   arrowRight: (
     <>
       <path d="M5 12h14" />

@@ -269,12 +269,29 @@ Changed files:
 
 Still on sample data: the prescription screens, labelled "Preview with sample data".
 
+### Document library (doctor Documents, patient My records)
+
+**`frontend/src/components/medical/DocumentLibrary.jsx`**: one component behind both pages.
+- **`DocumentLibrary(props)`**: status tabs with counts (All, Processed, In progress = queued + reading, Failed), a toolbar with a search box plus any extra filters the page passes in (`filters`), a table on desktop and compact cards on phones, and a "Showing x of y" footer. Search matches file name, type, and (doctor view) patient name or ID. Search and status filter run in the browser on the documents the page loaded. Clicking a row opens the details drawer. Props: `docs`, `loading`, `error`, `onRetry`, `showPatient`, `filters`, `hasServerFilters`, `emptyText`, `emptyDescription`, `emptyAction`.
+- **`ResultSummary({ doc })`**: one-line summary of what was read: number of lab values and how many are out of range, the X-ray finding with confidence, "Pending" or "Could not read".
+- **`DocumentDrawer({ doc, showPatient, onClose })`**: side panel with the document's details: patient, report date, upload date, file size; the error for failed files; a note while still processing; the X-ray finding with a confidence bar; a lab values table with High/Low flags; diagnoses and medicines mentioned; an **Open file** button.
+- **`labTests(doc)`**, **`MetaRow`**, **`SectionTitle`**: small helpers for the drawer.
+
+Supporting changes:
+- **`components/ui/index.jsx`**: new **`Drawer({ open, onClose, title, subtitle, children, footer })`**, a right-hand panel (full width on phones) that closes on Escape or a click outside and locks page scrolling while open.
+- **`components/medical/index.jsx`**: **`OpenFileButton({ doc, variant })`** is now exported and has three looks: `link` (default), `icon` (table rows; does not trigger the row click) and `button`.
+- **`utils/format.js`**: new **`formatFileSize(bytes)`** gives `"240 KB"` / `"1.4 MB"`.
+- **`pages/doctor/Documents.jsx`**: patient and type filters still go to the server; the status filter moved into the library's status tabs.
+- **`pages/patient/Records.jsx`**: the category tabs became a type filter (with counts) in the toolbar.
+
 ---
 
 ## Changelog
 
 | Date | Change |
 |---|---|
+| 2026-12-15 | Document library UI for doctor Documents and patient My records: status tabs, search, table view, details drawer |
+| 2026-12-15 | UI theme: brand colour changed from blue to green (light green tints, `--color-brand-*` in `index.css`), Inter font, restyled dashboard shell (sidebar active bar, breadcrumb top bar, no blur), flatter cards, accent-bar stat cards, underline tabs, compact badges and tables |
 | 2026-12-15 | Records: documents and vitals backend (`apps/records`), patient and doctor pages connected to it |
 | 2026-12-03 | JWT login and dashboard UI for all roles |
 | 2026-11-22 | User login, sign-up with email code, Super Admin API |

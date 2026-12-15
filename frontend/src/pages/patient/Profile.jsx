@@ -50,7 +50,7 @@ export default function PatientProfile() {
 
         <div className="space-y-6 lg:col-span-2">
           <Card className="p-5">
-            <h2 className="font-bold text-slate-900">Personal details</h2>
+            <h2 className="text-[0.95rem] font-semibold text-slate-900">Personal details</h2>
             <dl className="mt-2 divide-y divide-slate-100">
               <Row label="Full name" value={user?.full_name} />
               <Row label="Email" value={user?.email} />
@@ -63,7 +63,7 @@ export default function PatientProfile() {
 
           <Card className="p-5">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="font-bold text-slate-900">Health information</h2>
+              <h2 className="text-[0.95rem] font-semibold text-slate-900">Health information</h2>
               {!editing && (
                 <button
                   type="button"
