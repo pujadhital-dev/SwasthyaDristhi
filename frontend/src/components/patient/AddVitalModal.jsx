@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import Icon from '../common/Icon'
-import { Field, Modal } from '../ui'
-import { VITAL_TYPES } from '../../data/mockData'
+import { Field, Modal, Spinner } from '../ui'
+import { VITAL_TYPES } from '../../config/records'
+import { addVital } from '../../services/recordsService'
 
 const todayISO = () => new Date().toLocaleDateString('en-CA')
 
@@ -16,17 +17,22 @@ const RANGES = {
   spo2: [50, 100],
 }
 
-/** Patient enters a reading by hand (vitals with source "manual"). Static for now. */
+/**
+ * Patient enters a reading by hand (POST /api/patient/vitals/, source "manual").
+ * The same ranges are checked again by the server. onSaved receives the saved reading.
+ */
 export default function AddVitalModal({ onClose, onSaved }) {
   const [type, setType] = useState('bp')
   const [value, setValue] = useState('')
   const [value2, setValue2] = useState('')
   const [date, setDate] = useState(todayISO())
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
   const meta = VITAL_TYPES[type]
 
-  function submit(e) {
+  async function submit(e) {
     e.preventDefault()
+    if (saving) return
     const v = Number(value)
     const v2 = Number(value2)
     const [lo, hi] = RANGES[type]
@@ -37,34 +43,31 @@ export default function AddVitalModal({ onClose, onSaved }) {
       if (v2 >= v) return setError('The upper number (systolic) must be higher than the lower one.')
     }
     if (!date || date > todayISO()) return setError('Choose a date that is not in the future.')
-    onSaved({
-      id: `local-${Date.now()}`,
-      patient_id: 'p1',
-      type,
-      value: v,
-      value_2: type === 'bp' ? v2 : null,
-      unit: meta.unit,
-      measured_at: date,
-      source: 'manual',
-      verified: false,
-    })
+    setError('')
+    setSaving(true)
+    try {
+      onSaved(await addVital({ type, value: v, value_2: type === 'bp' ? v2 : null, measured_at: date }))
+    } catch (err) {
+      setError(Object.values(err.fields || {})[0] || err.message)
+      setSaving(false)
+    }
   }
 
   return (
     <Modal
       open
-      onClose={onClose}
+      onClose={saving ? () => {} : onClose}
       size="max-w-md"
       title="Add a reading"
       description="Record a measurement you took at home or a clinic."
       footer={
         <>
-          <button type="button" onClick={onClose} className="btn btn-secondary">
+          <button type="button" onClick={onClose} disabled={saving} className="btn btn-secondary">
             Cancel
           </button>
-          <button type="submit" form="vital-form" className="btn btn-primary">
-            <Icon name="check" className="size-4" />
-            Save reading
+          <button type="submit" form="vital-form" disabled={saving} className="btn btn-primary">
+            {saving ? <Spinner /> : <Icon name="check" className="size-4" />}
+            {saving ? 'Saving…' : 'Save reading'}
           </button>
         </>
       }

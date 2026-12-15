@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     "corsheaders",
     # Local
     "apps.accounts",
+    "apps.records",
 ]
 
 MIDDLEWARE = [
@@ -166,3 +167,5 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
+# Medical files are not served from MEDIA_URL: they are sent by /api/documents/<id>/file/
+# after an access check (apps/records/views.py). Never add a public static() route for them.

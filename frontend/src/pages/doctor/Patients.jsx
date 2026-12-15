@@ -1,30 +1,32 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Icon from '../../components/common/Icon'
-import { Avatar, Card, EmptyState, PageHeader } from '../../components/ui'
-import { RiskBadge, SampleDataNote } from '../../components/medical'
-import { patients, prescriptions } from '../../data/mockData'
-import { ageFrom, genderLabel, relativeDays } from '../../utils/format'
+import { Avatar, Card, EmptyState, ErrorState, PageHeader, TableSkeleton } from '../../components/ui'
+import useApi from '../../hooks/useApi'
+import { listMyPatients } from '../../services/recordsService'
+import { genderLabel, relativeDays } from '../../utils/format'
 
 export default function DoctorPatients() {
+  const { data, loading, error, reload } = useApi(listMyPatients, [])
   const [search, setSearch] = useState('')
-  const [risk, setRisk] = useState('')
+  const [onlyToVerify, setOnlyToVerify] = useState(false)
+  const patients = useMemo(() => data || [], [data])
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase()
     return patients.filter(
       (p) =>
-        (!risk || p.risk === risk) &&
+        (!onlyToVerify || p.unverified_count > 0) &&
         (!q || `${p.full_name} ${p.patient_code} ${p.chronic_conditions.join(' ')}`.toLowerCase().includes(q)),
     )
-  }, [search, risk])
-
-  const draftsFor = (id) => prescriptions.filter((r) => r.patient_id === id && r.status === 'draft').length
+  }, [patients, search, onlyToVerify])
 
   return (
     <div className="space-y-6">
-      <PageHeader title="My patients" description={`${patients.length} patients assigned to you`} />
-      <SampleDataNote />
+      <PageHeader
+        title="My patients"
+        description={data ? `${patients.length} patients assigned to you` : 'Patients assigned to you'}
+      />
 
       <Card>
         <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row">
@@ -39,46 +41,55 @@ export default function DoctorPatients() {
               className="input input-ok pl-9"
             />
           </div>
-          <select value={risk} onChange={(e) => setRisk(e.target.value)} aria-label="Filter by risk" className="input input-ok sm:w-44">
-            <option value="">Any risk</option>
-            <option value="high">High risk</option>
-            <option value="medium">Watch</option>
-            <option value="low">Stable</option>
+          <select
+            value={onlyToVerify ? 'verify' : ''}
+            onChange={(e) => setOnlyToVerify(e.target.value === 'verify')}
+            aria-label="Filter patients"
+            className="input input-ok sm:w-52"
+          >
+            <option value="">All patients</option>
+            <option value="verify">Values to verify</option>
           </select>
         </div>
 
-        {rows.length === 0 ? (
-          <EmptyState title="No patients match" description="Try a different search or risk filter." />
+        {loading && !data ? (
+          <TableSkeleton rows={4} cols={4} />
+        ) : error ? (
+          <ErrorState message={error} onRetry={reload} />
+        ) : patients.length === 0 ? (
+          <EmptyState icon="users" title="No patients yet" description="Patients appear here once the admin assigns them to you." />
+        ) : rows.length === 0 ? (
+          <EmptyState title="No patients match" description="Try a different search or filter." />
         ) : (
           <ul className="divide-y divide-slate-100">
-            {rows.map((p) => {
-              const drafts = draftsFor(p.id)
-              return (
-                <li key={p.id}>
-                  <Link to={`/doctor/patients/${p.id}`} className="flex flex-col gap-3 px-5 py-4 hover:bg-slate-50 md:flex-row md:items-center">
-                    <div className="flex min-w-0 flex-1 items-center gap-3">
-                      <Avatar name={p.full_name} />
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold text-slate-900">{p.full_name}</p>
-                        <p className="truncate text-sm text-slate-500">
-                          {p.patient_code} · {ageFrom(p.dob)} yrs · {genderLabel(p.gender)} · {p.blood_group}
-                        </p>
-                      </div>
+            {rows.map((p) => (
+              <li key={p.id}>
+                <Link to={`/doctor/patients/${p.id}`} className="flex flex-col gap-3 px-5 py-4 hover:bg-slate-50 md:flex-row md:items-center">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <Avatar name={p.full_name} />
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-slate-900">{p.full_name}</p>
+                      <p className="truncate text-sm text-slate-500">
+                        {p.patient_code} · {p.age} yrs · {genderLabel(p.gender)}
+                        {p.blood_group && ` · ${p.blood_group}`}
+                      </p>
                     </div>
-                    <p className="text-sm text-slate-600 md:w-56">{p.chronic_conditions.join(', ') || 'No chronic conditions'}</p>
-                    <p className="text-sm text-slate-500 md:w-32">Upload {relativeDays(p.last_upload).toLowerCase()}</p>
-                    <div className="flex items-center gap-2 md:w-48 md:justify-end">
-                      {drafts > 0 && (
-                        <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
-                          {drafts} draft
-                        </span>
-                      )}
-                      <RiskBadge level={p.risk} />
-                    </div>
-                  </Link>
-                </li>
-              )
-            })}
+                  </div>
+                  <p className="text-sm text-slate-600 md:w-56">{p.chronic_conditions.join(', ') || 'No chronic conditions'}</p>
+                  <p className="text-sm text-slate-500 md:w-36">
+                    {p.last_upload ? `Upload ${relativeDays(p.last_upload).toLowerCase()}` : 'No uploads yet'}
+                  </p>
+                  <div className="flex items-center gap-2 md:w-40 md:justify-end">
+                    {p.unverified_count > 0 && (
+                      <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                        {p.unverified_count} to verify
+                      </span>
+                    )}
+                    <span className="text-sm text-slate-500">{p.document_count} docs</span>
+                  </div>
+                </Link>
+              </li>
+            ))}
           </ul>
         )}
       </Card>

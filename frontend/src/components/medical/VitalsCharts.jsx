@@ -1,15 +1,18 @@
 import LineChart from '../charts/LineChart'
 import { SectionCard } from '.'
-import { vitalsFor } from '../../data/mockData'
+import { vitalsOfType } from '../../utils/records'
 
 const toPoints = (rows, key = 'value') => rows.map((v) => ({ x: v.measured_at, y: v[key] }))
 
-/** Trend charts for a patient's vitals (one measure per chart, never two scales on one axis). */
-export default function VitalsCharts({ patientId }) {
-  const bp = vitalsFor(patientId, 'bp')
-  const a1c = vitalsFor(patientId, 'hba1c')
-  const sugar = vitalsFor(patientId, 'blood_sugar')
-  const weight = vitalsFor(patientId, 'weight')
+/**
+ * Trend charts for a patient's vitals (one measure per chart, never two scales on one axis).
+ * vitals: the patient's readings from the API, oldest first.
+ */
+export default function VitalsCharts({ vitals = [] }) {
+  const bp = vitalsOfType(vitals, 'bp')
+  const a1c = vitalsOfType(vitals, 'hba1c')
+  const sugar = vitalsOfType(vitals, 'blood_sugar')
+  const weight = vitalsOfType(vitals, 'weight')
 
   return (
     <div className="grid gap-6 xl:grid-cols-2">

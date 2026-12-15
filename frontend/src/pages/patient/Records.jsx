@@ -1,18 +1,21 @@
 import { useState } from 'react'
 import Icon from '../../components/common/Icon'
-import { Card, EmptyState, PageHeader } from '../../components/ui'
+import { Card, EmptyState, ErrorState, PageHeader, TableSkeleton } from '../../components/ui'
 import Tabs from '../../components/ui/Tabs'
 import UploadDocumentModal from '../../components/patient/UploadDocumentModal'
-import { DocumentItem, SampleDataNote } from '../../components/medical'
+import { DocumentItem } from '../../components/medical'
+import { DOC_CATEGORIES } from '../../config/records'
 import { useToast } from '../../context/ToastContext'
-import { DOC_CATEGORIES, documentsFor, ME } from '../../data/mockData'
+import useApi from '../../hooks/useApi'
+import { listMyDocuments } from '../../services/recordsService'
 
 export default function PatientRecords() {
   const toast = useToast()
-  const [docs, setDocs] = useState(() => documentsFor(ME))
+  const { data, loading, error, reload, setData } = useApi(listMyDocuments, [])
   const [category, setCategory] = useState('all')
   const [uploading, setUploading] = useState(false)
 
+  const docs = data || []
   const rows = category === 'all' ? docs : docs.filter((d) => d.doc_category === category)
   const tabs = [
     { id: 'all', label: 'All', count: docs.length },
@@ -33,11 +36,14 @@ export default function PatientRecords() {
           </button>
         }
       />
-      <SampleDataNote />
-      <Tabs tabs={tabs} value={category} onChange={setCategory} label="Record type" />
+      {docs.length > 0 && <Tabs tabs={tabs} value={category} onChange={setCategory} label="Record type" />}
 
       <Card>
-        {rows.length === 0 ? (
+        {loading && !data ? (
+          <TableSkeleton rows={4} cols={3} />
+        ) : error ? (
+          <ErrorState message={error} onRetry={reload} />
+        ) : rows.length === 0 ? (
           <EmptyState
             icon="fileText"
             title="No records yet"
@@ -61,9 +67,10 @@ export default function PatientRecords() {
         <UploadDocumentModal
           onClose={() => setUploading(false)}
           onUploaded={(doc) => {
-            setDocs((d) => [doc, ...d])
+            // Keep the list ordered by report date, newest first, like the API.
+            setData((d) => [doc, ...(d || [])].sort((a, b) => b.document_date.localeCompare(a.document_date)))
             setUploading(false)
-            toast('Uploaded. We are reading your record now.')
+            toast('Record uploaded.')
           }}
         />
       )}

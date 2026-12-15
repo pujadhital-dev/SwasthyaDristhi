@@ -1,17 +1,21 @@
 // Building blocks shared by the doctor and patient dashboards.
+import { useState } from 'react'
 import Icon from '../common/Icon'
-import { Badge, Card } from '../ui'
-import { DOC_CATEGORIES, VITAL_TYPES } from '../../data/mockData'
+import { Badge, Card, Spinner } from '../ui'
+import { DOC_CATEGORIES, VITAL_TYPES } from '../../config/records'
+import { useToast } from '../../context/ToastContext'
+import { openDocumentFile } from '../../services/recordsService'
 import { formatDate } from '../../utils/format'
 
-/** Marks a page that still shows sample data instead of live records. */
-export function SampleDataNote() {
+/** Marks a part of a page that still shows sample data instead of live records. */
+export function SampleDataNote({
+  children = 'Prescriptions and risk flags will appear here once those features are connected.',
+}) {
   return (
     <div className="flex items-start gap-2.5 rounded-xl border border-dashed border-slate-300 bg-white px-4 py-3 text-sm text-slate-600">
       <Icon name="sparkles" className="mt-0.5 size-4 flex-none text-brand-500" />
       <p>
-        <span className="font-semibold text-slate-800">Preview with sample data.</span> Documents, vitals and
-        prescriptions will appear here once record upload is connected.
+        <span className="font-semibold text-slate-800">Preview with sample data.</span> {children}
       </p>
     </div>
   )
@@ -73,6 +77,35 @@ export function CategoryIcon({ category, className = 'size-10' }) {
   )
 }
 
+/** Opens the stored file in a new tab (the request carries the login token). */
+function OpenFileButton({ doc }) {
+  const toast = useToast()
+  const [opening, setOpening] = useState(false)
+
+  async function open() {
+    setOpening(true)
+    try {
+      await openDocumentFile(doc)
+    } catch (err) {
+      toast(err.message, 'error')
+    } finally {
+      setOpening(false)
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={open}
+      disabled={opening}
+      className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-semibold text-brand-600 hover:text-brand-700 disabled:opacity-60"
+    >
+      {opening ? <Spinner /> : <Icon name="eye" className="size-4" />}
+      Open file
+    </button>
+  )
+}
+
 /** One document row: category, file, report date, processing state and what was extracted. */
 export function DocumentItem({ doc, patientName, onOpen }) {
   const cat = DOC_CATEGORIES[doc.doc_category] || DOC_CATEGORIES.other
@@ -120,15 +153,18 @@ export function DocumentItem({ doc, patientName, onOpen }) {
           </p>
         )}
 
-        {onOpen && doc.processing_status === 'done' && (
-          <button
-            type="button"
-            onClick={() => onOpen(doc)}
-            className="mt-2 cursor-pointer text-sm font-semibold text-brand-600 hover:text-brand-700"
-          >
-            View extracted text
-          </button>
-        )}
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+          <OpenFileButton doc={doc} />
+          {onOpen && doc.processing_status === 'done' && (
+            <button
+              type="button"
+              onClick={() => onOpen(doc)}
+              className="cursor-pointer text-sm font-semibold text-brand-600 hover:text-brand-700"
+            >
+              View extracted text
+            </button>
+          )}
+        </div>
       </div>
     </li>
   )

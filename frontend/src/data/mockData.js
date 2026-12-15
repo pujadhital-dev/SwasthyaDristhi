@@ -3,22 +3,9 @@
 // can later be replaced by an API call that returns the same fields.
 // Timeline and risk flags are derived at runtime from these, as in the real system.
 
-export const DOC_CATEGORIES = {
-  lab_report: { label: 'Lab report', icon: 'flask' },
-  prescription: { label: 'Prescription', icon: 'pill' },
-  chest_xray: { label: 'Chest X-ray', icon: 'scan' },
-  clinical_note: { label: 'Clinical note', icon: 'clipboard' },
-  other: { label: 'Other', icon: 'fileText' },
-}
+import { DOC_CATEGORIES } from '../config/records'
 
-export const VITAL_TYPES = {
-  bp: { label: 'Blood pressure', unit: 'mmHg', icon: 'heart', normal: '< 130/80' },
-  blood_sugar: { label: 'Fasting blood sugar', unit: 'mg/dL', icon: 'droplet', normal: '70–99' },
-  hba1c: { label: 'HbA1c', unit: '%', icon: 'flask', normal: '< 5.7' },
-  pulse: { label: 'Pulse', unit: 'bpm', icon: 'activity', normal: '60–100' },
-  weight: { label: 'Weight', unit: 'kg', icon: 'user', normal: '' },
-  spo2: { label: 'SpO₂', unit: '%', icon: 'activity', normal: '≥ 95' },
-}
+export { DOC_CATEGORIES, VITAL_TYPES } from '../config/records'
 
 // ---------------- patients (patient_profiles + users) ----------------
 

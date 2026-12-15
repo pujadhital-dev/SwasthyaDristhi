@@ -1,14 +1,15 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import Icon from '../../components/common/Icon'
-import { PageHeader } from '../../components/ui'
+import { ErrorState, PageHeader, TableSkeleton } from '../../components/ui'
 import DoctorCard from '../../components/patient/DoctorCard'
 import UploadDocumentModal from '../../components/patient/UploadDocumentModal'
-import { DocumentItem, MedicineTable, SampleDataNote, SectionCard, VitalTile } from '../../components/medical'
+import { DocumentItem, SectionCard, VitalTile } from '../../components/medical'
 import { useToast } from '../../context/ToastContext'
-import { assignedDoctor, documentsFor, latestVitals, ME, prescriptionsFor } from '../../data/mockData'
+import useApi from '../../hooks/useApi'
 import { firstName, getCurrentUser } from '../../services/authService'
-import { formatDate } from '../../utils/format'
+import { getMyDoctor, listMyDocuments, listMyVitals } from '../../services/recordsService'
+import { latestByType } from '../../utils/records'
 
 function greeting() {
   const h = new Date().getHours()
@@ -19,9 +20,13 @@ export default function PatientOverview() {
   const user = getCurrentUser()
   const toast = useToast()
   const [uploading, setUploading] = useState(false)
-  const [docs, setDocs] = useState(() => documentsFor(ME))
-  const latest = latestVitals(ME)
-  const current = prescriptionsFor(ME).find((r) => r.status === 'approved')
+  const { data, loading, error, reload, setData } = useApi(async () => {
+    const [documents, vitals, doctor] = await Promise.all([listMyDocuments(), listMyVitals(), getMyDoctor()])
+    return { documents, vitals, doctor }
+  }, [])
+
+  const latest = latestByType(data?.vitals || [])
+  const docs = data?.documents || []
   const code = user?.profile?.patient_code
 
   return (
@@ -37,7 +42,11 @@ export default function PatientOverview() {
         }
       />
 
-      <SampleDataNote />
+      {error && (
+        <SectionCard title="Your records">
+          <ErrorState message={error} onRetry={reload} />
+        </SectionCard>
+      )}
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {['bp', 'blood_sugar', 'hba1c', 'weight'].map((t) => (
@@ -49,23 +58,15 @@ export default function PatientOverview() {
         <div className="space-y-6 lg:col-span-2">
           <SectionCard
             title="Current prescription"
-            description={current ? `Approved by Dr. ${current.doctor_name} on ${formatDate(current.approved_at)}` : undefined}
             action={
               <Link to="/patient/prescriptions" className="text-sm font-semibold text-brand-600 hover:text-brand-700">
                 All
               </Link>
             }
           >
-            <div className="p-4 sm:p-5">
-              {current ? (
-                <>
-                  <MedicineTable medicines={current.final.medicines} />
-                  <p className="mt-3 text-sm leading-relaxed text-slate-700">{current.final.care_plan}</p>
-                </>
-              ) : (
-                <p className="text-sm text-slate-500">No prescription yet. Your doctor will add one after reviewing your records.</p>
-              )}
-            </div>
+            <p className="p-4 text-sm text-slate-500 sm:p-5">
+              No prescription yet. Your doctor will add one after reviewing your records.
+            </p>
           </SectionCard>
 
           <SectionCard
@@ -76,16 +77,25 @@ export default function PatientOverview() {
               </Link>
             }
           >
-            <ul className="divide-y divide-slate-100">
-              {docs.slice(0, 3).map((d) => (
-                <DocumentItem key={d.id} doc={d} />
-              ))}
-            </ul>
+            {loading && !data ? (
+              <TableSkeleton rows={3} cols={3} />
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {docs.slice(0, 3).map((d) => (
+                  <DocumentItem key={d.id} doc={d} />
+                ))}
+                {docs.length === 0 && (
+                  <li className="px-5 py-6 text-sm text-slate-500">
+                    Nothing uploaded yet. Add a lab report, prescription or X-ray to start your timeline.
+                  </li>
+                )}
+              </ul>
+            )}
           </SectionCard>
         </div>
 
         <div className="space-y-6">
-          <DoctorCard doctor={assignedDoctor} />
+          {data && <DoctorCard doctor={data.doctor} />}
           <SectionCard title="Quick actions">
             <div className="grid gap-2 p-4">
               {[
@@ -108,9 +118,14 @@ export default function PatientOverview() {
         <UploadDocumentModal
           onClose={() => setUploading(false)}
           onUploaded={(doc) => {
-            setDocs((d) => [doc, ...d])
+            setData((d) =>
+              d && {
+                ...d,
+                documents: [doc, ...d.documents].sort((a, b) => b.document_date.localeCompare(a.document_date)),
+              },
+            )
             setUploading(false)
-            toast('Uploaded. We are reading your record now.')
+            toast('Record uploaded.')
           }}
         />
       )}

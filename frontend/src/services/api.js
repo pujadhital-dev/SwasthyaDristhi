@@ -48,9 +48,16 @@ function buildUrl(path, params) {
   return url
 }
 
-export async function apiFetch(path, { method = 'GET', body, params } = {}, canRetry = true) {
-  const headers = { Accept: 'application/json' }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+/**
+ * Calls the API and returns the parsed JSON.
+ * - body: a plain object (sent as JSON) or a FormData (sent as multipart, for file uploads)
+ * - raw: true returns the fetch Response itself (used to download files as a Blob)
+ */
+export async function apiFetch(path, { method = 'GET', body, params, raw = false } = {}, canRetry = true) {
+  const isForm = body instanceof FormData
+  const headers = { Accept: raw ? '*/*' : 'application/json' }
+  // For FormData the browser sets Content-Type itself, with the multipart boundary.
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   const token = localStorage.getItem('access')
   if (token) headers.Authorization = `Bearer ${token}`
 
@@ -59,7 +66,7 @@ export async function apiFetch(path, { method = 'GET', body, params } = {}, canR
     res = await fetch(buildUrl(path, params), {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: body === undefined || isForm ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError('Cannot reach the server. Please check your connection.', 0)
@@ -69,10 +76,12 @@ export async function apiFetch(path, { method = 'GET', body, params } = {}, canR
     refreshPromise ??= refreshAccessToken().finally(() => {
       refreshPromise = null
     })
-    if (await refreshPromise) return apiFetch(path, { method, body, params }, false)
+    if (await refreshPromise) return apiFetch(path, { method, body, params, raw }, false)
     endSession()
     throw new ApiError('Your session has expired. Please log in again.', 401)
   }
+
+  if (raw && res.ok) return res
 
   const data = res.status === 204 ? null : await res.json().catch(() => ({}))
 

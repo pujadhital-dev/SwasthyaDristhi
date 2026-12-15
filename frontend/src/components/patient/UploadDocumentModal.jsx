@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
 import Icon from '../common/Icon'
-import { Field, Modal } from '../ui'
-import { DOC_CATEGORIES } from '../../data/mockData'
+import { Field, Modal, Spinner } from '../ui'
+import { DOC_CATEGORIES } from '../../config/records'
+import { uploadDocument } from '../../services/recordsService'
 
 const MAX_MB = 10
 const ACCEPT = '.pdf,.jpg,.jpeg,.png,.txt'
@@ -14,8 +15,8 @@ function fileType(file) {
 }
 
 /**
- * Patient uploads a report, scan or note (documents collection).
- * Static for now: onUploaded receives a document shaped like the schema with status "uploaded".
+ * Patient uploads a report, scan or note (POST /api/patient/documents/).
+ * onUploaded receives the saved document from the API (processing_status "uploaded").
  */
 export default function UploadDocumentModal({ onClose, onUploaded }) {
   const inputRef = useRef(null)
@@ -24,6 +25,7 @@ export default function UploadDocumentModal({ onClose, onUploaded }) {
   const [category, setCategory] = useState('lab_report')
   const [date, setDate] = useState(todayISO())
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
 
   function pick(f) {
     if (!f) return
@@ -34,36 +36,36 @@ export default function UploadDocumentModal({ onClose, onUploaded }) {
     if (/x-?ray|chest/i.test(f.name)) setCategory('chest_xray')
   }
 
-  function submit(e) {
+  async function submit(e) {
     e.preventDefault()
+    if (saving) return
     if (!file) return setError('Choose a file to upload.')
     if (!date || date > todayISO()) return setError('Enter the date written on the report (not in the future).')
-    onUploaded({
-      id: `local-${Date.now()}`,
-      patient_id: 'p1',
-      file_name: file.name,
-      file_type: fileType(file),
-      doc_category: category,
-      document_date: date,
-      created_at: new Date().toISOString(),
-      processing_status: 'uploaded',
-    })
+    setError('')
+    setSaving(true)
+    try {
+      onUploaded(await uploadDocument({ file, docCategory: category, documentDate: date }))
+    } catch (err) {
+      // Field errors from Django (file, document_date…) are more specific than the general message.
+      setError(Object.values(err.fields || {})[0] || err.message)
+      setSaving(false)
+    }
   }
 
   return (
     <Modal
       open
-      onClose={onClose}
+      onClose={saving ? () => {} : onClose}
       title="Upload a record"
       description="Lab reports, prescriptions, chest X-rays or clinical notes."
       footer={
         <>
-          <button type="button" onClick={onClose} className="btn btn-secondary">
+          <button type="button" onClick={onClose} disabled={saving} className="btn btn-secondary">
             Cancel
           </button>
-          <button type="submit" form="upload-form" className="btn btn-primary">
-            <Icon name="upload" className="size-4" />
-            Upload
+          <button type="submit" form="upload-form" disabled={saving} className="btn btn-primary">
+            {saving ? <Spinner /> : <Icon name="upload" className="size-4" />}
+            {saving ? 'Uploading…' : 'Upload'}
           </button>
         </>
       }
@@ -100,7 +102,7 @@ export default function UploadDocumentModal({ onClose, onUploaded }) {
                 <p className="truncate font-semibold text-slate-900">{file.name}</p>
                 <p className="text-sm text-slate-500">{(file.size / 1024 / 1024).toFixed(2)} MB</p>
               </div>
-              <button type="button" onClick={() => setFile(null)} aria-label="Remove file" className="btn btn-secondary px-2.5">
+              <button type="button" onClick={() => setFile(null)} disabled={saving} aria-label="Remove file" className="btn btn-secondary px-2.5">
                 <Icon name="x" className="size-4" />
               </button>
             </div>

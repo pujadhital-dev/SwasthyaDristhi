@@ -1,11 +1,13 @@
 import { Link } from 'react-router-dom'
 import Icon from '../../components/common/Icon'
-import { Avatar, PageHeader, StatCard } from '../../components/ui'
-import { DocumentItem, RiskBadge, SampleDataNote, SectionCard } from '../../components/medical'
+import { Avatar, ErrorState, PageHeader, StatCard, TableSkeleton } from '../../components/ui'
+import { DocumentItem, SampleDataNote, SectionCard } from '../../components/medical'
+import useApi from '../../hooks/useApi'
 import usePrescriptionReview from '../../hooks/usePrescriptionReview'
-import { documents, getPatient, patients, prescriptions as allRx, vitals } from '../../data/mockData'
+import { getPatient, prescriptions as allRx } from '../../data/mockData'
 import { firstName, getCurrentUser } from '../../services/authService'
-import { ageFrom, formatDateTime, relativeDays } from '../../utils/format'
+import { listDoctorDocuments, listMyPatients } from '../../services/recordsService'
+import { formatDateTime, relativeDays } from '../../utils/format'
 
 function greeting() {
   const h = new Date().getHours()
@@ -14,12 +16,18 @@ function greeting() {
 
 export default function DoctorOverview() {
   const user = getCurrentUser()
+  // Prescriptions are still sample data until the prescriptions API exists.
   const { list: rxList, review, modal } = usePrescriptionReview(allRx)
+  const { data, loading, error, reload } = useApi(async () => {
+    const [patients, documents] = await Promise.all([listMyPatients(), listDoctorDocuments()])
+    return { patients, documents }
+  }, [])
 
+  const patients = data?.patients || []
   const drafts = rxList.filter((r) => r.status === 'draft')
-  const flagged = patients.filter((p) => p.risk !== 'low').sort((a, b) => (a.risk === 'high') - (b.risk === 'high')).reverse()
-  const recentDocs = [...documents].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 4)
-  const unverified = vitals.filter((v) => !v.verified).length
+  const toVerify = patients.filter((p) => p.unverified_count > 0)
+  const unverifiedTotal = patients.reduce((sum, p) => sum + p.unverified_count, 0)
+  const recentDocs = (data?.documents || []).slice(0, 4)
 
   return (
     <div className="space-y-6 sm:space-y-8">
@@ -34,13 +42,17 @@ export default function DoctorOverview() {
         }
       />
 
-      <SampleDataNote />
+      {error && (
+        <SectionCard title="Your patients">
+          <ErrorState message={error} onRetry={reload} />
+        </SectionCard>
+      )}
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <StatCard icon="users" label="Assigned patients" value={patients.length} hint="Active care assignments" />
-        <StatCard icon="pill" tone="amber" label="Drafts to review" value={drafts.length} hint="AI prescriptions awaiting you" />
-        <StatCard icon="alert" tone="violet" label="Risk flags" value={flagged.length} hint="Patients with new findings" />
-        <StatCard icon="activity" tone="green" label="Values to verify" value={unverified} hint="Read from reports by AI" />
+        <StatCard icon="users" label="Assigned patients" value={patients.length} loading={loading && !data} hint="Active care assignments" />
+        <StatCard icon="activity" tone="green" label="Values to verify" value={unverifiedTotal} loading={loading && !data} hint="Read from reports by AI" />
+        <StatCard icon="fileText" tone="violet" label="Documents" value={data?.documents.length ?? 0} loading={loading && !data} hint="Uploaded by your patients" />
+        <StatCard icon="pill" tone="amber" label="Drafts to review" value={drafts.length} hint="Sample data" />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-5">
@@ -54,6 +66,9 @@ export default function DoctorOverview() {
             </Link>
           }
         >
+          <div className="px-5 pt-4">
+            <SampleDataNote>AI prescription drafts are not connected yet.</SampleDataNote>
+          </div>
           {drafts.length === 0 ? (
             <p className="px-5 py-10 text-center text-slate-500">You are all caught up.</p>
           ) : (
@@ -79,30 +94,30 @@ export default function DoctorOverview() {
           )}
         </SectionCard>
 
-        <SectionCard className="lg:col-span-2" title="Needs attention" description="Risk flags from recent records">
-          <ul className="divide-y divide-slate-100">
-            {flagged.map((p) => (
-              <li key={p.id}>
-                <Link to={`/doctor/patients/${p.id}`} className="block px-5 py-4 hover:bg-slate-50">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="truncate font-semibold text-slate-900">{p.full_name}</p>
-                    <RiskBadge level={p.risk} />
-                  </div>
-                  <p className="text-sm text-slate-500">
-                    {ageFrom(p.dob)} yrs · {p.chronic_conditions.join(', ') || 'No chronic conditions'}
-                  </p>
-                  <ul className="mt-1.5 space-y-0.5">
-                    {p.flags.map((f) => (
-                      <li key={f} className="flex gap-1.5 text-sm text-slate-700">
-                        <span className="mt-2 size-1 flex-none rounded-full bg-slate-400" />
-                        {f}
-                      </li>
-                    ))}
-                  </ul>
-                </Link>
-              </li>
-            ))}
-          </ul>
+        <SectionCard className="lg:col-span-2" title="Needs attention" description="Patients with report values to verify">
+          {loading && !data ? (
+            <TableSkeleton rows={3} cols={2} />
+          ) : toVerify.length === 0 ? (
+            <p className="px-5 py-10 text-center text-slate-500">Nothing needs your attention.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {toVerify.map((p) => (
+                <li key={p.id}>
+                  <Link to={`/doctor/patients/${p.id}`} className="block px-5 py-4 hover:bg-slate-50">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="truncate font-semibold text-slate-900">{p.full_name}</p>
+                      <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                        {p.unverified_count} to verify
+                      </span>
+                    </div>
+                    <p className="text-sm text-slate-500">
+                      {p.age} yrs · {p.chronic_conditions.join(', ') || 'No chronic conditions'}
+                    </p>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </SectionCard>
       </div>
 
@@ -115,11 +130,16 @@ export default function DoctorOverview() {
           </Link>
         }
       >
-        <ul className="divide-y divide-slate-100">
-          {recentDocs.map((d) => (
-            <DocumentItem key={d.id} doc={d} patientName={`${getPatient(d.patient_id).full_name} · ${relativeDays(d.created_at)}`} />
-          ))}
-        </ul>
+        {loading && !data ? (
+          <TableSkeleton rows={3} cols={3} />
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {recentDocs.map((d) => (
+              <DocumentItem key={d.id} doc={d} patientName={`${d.patient_name} · ${relativeDays(d.created_at)}`} />
+            ))}
+            {recentDocs.length === 0 && <li className="px-5 py-10 text-center text-slate-500">No uploads yet.</li>}
+          </ul>
+        )}
       </SectionCard>
 
       {modal}

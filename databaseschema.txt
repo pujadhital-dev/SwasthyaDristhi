@@ -1,0 +1,144 @@
+// SwasthyaDrishti – MongoDB logical schema
+// objectid = MongoDB ObjectId | json = embedded document | array = embedded list
+// Timeline and risk flags are calculated at runtime from documents, vitals and prescriptions
+
+Enum user_role {
+  admin
+  doctor
+  patient
+}
+
+Enum prescription_status {
+  draft
+  approved
+  rejected
+}
+
+// ================= USER MANAGEMENT =================
+
+Table users [headercolor: #3498DB] {
+  _id objectid [primary key]
+  email string [unique, not null]
+  password string [not null, note: 'hashed']
+  full_name string [not null]
+  phone string
+  role user_role [not null]
+  is_active bool [default: true]
+  created_at date
+}
+
+Table doctor_profiles [headercolor: #3498DB] {
+  _id objectid [primary key]
+  user_id objectid [unique, not null]
+  nmc_number string [unique, note: 'Nepal Medical Council number']
+  specialty string
+  qualification string
+}
+
+Table patient_profiles [headercolor: #3498DB] {
+  _id objectid [primary key]
+  user_id objectid [unique, not null]
+  patient_code string [unique, note: 'e.g. SD-2026-00123']
+  dob date
+  gender string
+  blood_group string
+  allergies array [note: 'list of strings']
+  chronic_conditions array [note: 'list of strings']
+  consent_given bool
+}
+
+Table care_assignments [headercolor: #3498DB] {
+  _id objectid [primary key]
+  patient_id objectid [not null]
+  doctor_id objectid [not null]
+  assigned_by objectid [note: 'admin']
+  status string [note: 'active | ended']
+  assigned_at date
+
+  indexes {
+    (doctor_id, status)
+  }
+}
+
+// ================= MEDICAL DATA =================
+
+Table documents [headercolor: #27AE60] {
+  _id objectid [primary key]
+  patient_id objectid [not null]
+  uploaded_by objectid
+  file_url string [note: 'file stored on disk']
+  file_type string [note: 'pdf | image | text']
+  doc_category string [note: 'lab_report | prescription | chest_xray | clinical_note | other']
+  document_date date [note: 'date written on the report']
+  processing_status string [note: 'uploaded | processing | done | failed']
+  error_message string [note: 'reason if processing failed']
+  ocr_text string [note: 'OCR output']
+  entities json [note: 'NER output: { diagnoses[], medicines[], lab_tests[] }']
+  xray_finding json [note: 'chest X-ray only: { label, confidence, bbox, annotated_image_url }']
+  chunks array [note: 'RAG: list of { chunk_text, faiss_id }']
+  created_at date
+
+  indexes {
+    (patient_id, document_date)
+  }
+}
+
+Table vitals [headercolor: #27AE60] {
+  _id objectid [primary key]
+  patient_id objectid [not null]
+  document_id objectid [note: 'null if entered manually']
+  type string [note: 'bp | blood_sugar | hba1c | pulse | weight | spo2']
+  verified bool [default: false, note: 'doctor confirmed the extracted value']
+  value number [note: 'systolic BP or main value']
+  value_2 number [note: 'diastolic BP only']
+  unit string
+  measured_at date
+  source string [note: 'extracted | manual']
+
+  indexes {
+    (patient_id, type, measured_at)
+  }
+}
+
+Table prescriptions [headercolor: #E74C3C] {
+  _id objectid [primary key]
+  patient_id objectid [not null]
+  doctor_id objectid [not null]
+  status prescription_status [default: 'draft']
+  ai_draft json [note: 'AI suggestion, never edited: { medicines[], care_plan }']
+  final json [note: 'doctor-approved: { medicines[], care_plan, doctor_notes }']
+  created_at date
+  approved_at date
+
+  indexes {
+    (patient_id, status)
+  }
+}
+
+Table audit_logs [headercolor: #E74C3C] {
+  _id objectid [primary key]
+  user_id objectid [not null]
+  action string [note: 'login | upload_document | assign_patient | approve_prescription']
+  target_id objectid
+  timestamp date
+}
+
+// ================= RELATIONSHIPS =================
+
+Ref: doctor_profiles.user_id - users._id
+Ref: patient_profiles.user_id - users._id
+
+Ref: care_assignments.patient_id > patient_profiles._id
+Ref: care_assignments.doctor_id > doctor_profiles._id
+Ref: care_assignments.assigned_by > users._id
+
+Ref: documents.patient_id > patient_profiles._id
+Ref: documents.uploaded_by > users._id
+
+Ref: vitals.patient_id > patient_profiles._id
+Ref: vitals.document_id > documents._id
+
+Ref: prescriptions.patient_id > patient_profiles._id
+Ref: prescriptions.doctor_id > doctor_profiles._id
+
+Ref: audit_logs.user_id > users._id

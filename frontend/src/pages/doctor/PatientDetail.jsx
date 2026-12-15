@@ -1,89 +1,94 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import Icon from '../../components/common/Icon'
-import { Card, EmptyState } from '../../components/ui'
+import { Card, EmptyState, ErrorState, TableSkeleton } from '../../components/ui'
 import Tabs from '../../components/ui/Tabs'
 import PatientHeader from '../../components/doctor/PatientHeader'
 import VerifyVitalsList from '../../components/doctor/VerifyVitalsList'
-import PrescriptionCard from '../../components/medical/PrescriptionCard'
 import VitalsCharts from '../../components/medical/VitalsCharts'
-import { DocumentItem, SampleDataNote, SectionCard, Timeline, VitalTile } from '../../components/medical'
-import usePrescriptionReview from '../../hooks/usePrescriptionReview'
-import { documentsFor, getPatient, latestVitals, prescriptionsFor, timelineFor, VITAL_TYPES } from '../../data/mockData'
+import { DocumentItem, SectionCard, Timeline, VitalTile } from '../../components/medical'
+import { VITAL_TYPES } from '../../config/records'
+import useApi from '../../hooks/useApi'
+import { getPatient, listPatientDocuments, listPatientVitals } from '../../services/recordsService'
+import { buildTimeline, latestByType, unverified } from '../../utils/records'
 
-function RiskFlags({ flags }) {
-  if (!flags.length) return null
+function BackLink() {
   return (
-    <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4">
-      <p className="flex items-center gap-2 font-semibold text-rose-900">
-        <Icon name="alert" className="size-5" />
-        Risk flags
-      </p>
-      <ul className="mt-2 space-y-1 text-base text-rose-800">
-        {flags.map((f) => (
-          <li key={f}>• {f}</li>
-        ))}
-      </ul>
-      <p className="mt-2 text-sm text-rose-700">Calculated from reports and vitals. Please confirm clinically.</p>
-    </div>
+    <Link to="/doctor/patients" className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-500 hover:text-slate-900">
+      <Icon name="chevronLeft" className="size-4" />
+      My patients
+    </Link>
   )
 }
 
 export default function PatientDetail() {
   const { id } = useParams()
-  const patient = getPatient(id)
   const [tab, setTab] = useState('summary')
-  const { list: rxList, review, modal } = usePrescriptionReview(prescriptionsFor(id))
+  const { data, loading, error, reload, setData } = useApi(async () => {
+    const [patient, documents, vitals] = await Promise.all([getPatient(id), listPatientDocuments(id), listPatientVitals(id)])
+    return { patient, documents, vitals }
+  }, [id])
 
-  if (!patient) {
+  if (loading && !data) {
     return (
-      <Card>
-        <EmptyState
-          icon="users"
-          title="Patient not found"
-          description="This patient is not assigned to you."
-          action={
-            <Link to="/doctor/patients" className="btn btn-secondary">
-              Back to my patients
-            </Link>
-          }
-        />
-      </Card>
+      <div className="space-y-6">
+        <BackLink />
+        <Card>
+          <TableSkeleton rows={4} cols={3} />
+        </Card>
+      </div>
     )
   }
 
-  const docs = documentsFor(id)
-  const latest = latestVitals(id)
+  if (error) {
+    const notFound = error === 'Not found.' || /not assigned/i.test(error)
+    return (
+      <div className="space-y-6">
+        <BackLink />
+        <Card>
+          {notFound ? (
+            <EmptyState icon="users" title="Patient not found" description="This patient is not assigned to you." />
+          ) : (
+            <ErrorState message={error} onRetry={reload} />
+          )}
+        </Card>
+      </div>
+    )
+  }
+
+  const { patient, documents: docs, vitals } = data
+  const latest = latestByType(vitals)
+  const toVerify = unverified(vitals).length
+  const markVerified = (saved) =>
+    setData((d) => ({ ...d, vitals: d.vitals.map((v) => (v.id === saved.id ? saved : v)) }))
+
   const tabs = [
     { id: 'summary', label: 'Summary', icon: 'grid' },
     { id: 'timeline', label: 'Timeline', icon: 'timeline' },
     { id: 'documents', label: 'Documents', icon: 'fileText', count: docs.length },
     { id: 'vitals', label: 'Vitals', icon: 'activity' },
-    { id: 'prescriptions', label: 'Prescriptions', icon: 'pill', count: rxList.length },
+    { id: 'prescriptions', label: 'Prescriptions', icon: 'pill' },
   ]
 
   return (
     <div className="space-y-6">
-      <Link to="/doctor/patients" className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-500 hover:text-slate-900">
-        <Icon name="chevronLeft" className="size-4" />
-        My patients
-      </Link>
-
+      <BackLink />
       <PatientHeader patient={patient} />
-      <SampleDataNote />
       <Tabs tabs={tabs} value={tab} onChange={setTab} label="Patient record" />
 
       {tab === 'summary' && (
         <div className="space-y-6">
-          <RiskFlags flags={patient.flags} />
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 xl:grid-cols-6">
             {Object.keys(VITAL_TYPES).map((type) => (
               <VitalTile key={type} type={type} vital={latest[type]} />
             ))}
           </div>
           <div className="grid gap-6 lg:grid-cols-2">
-            <SectionCard title="Values to verify" description="Read from reports by AI; confirm before they count">
-              <VerifyVitalsList patientId={id} />
+            <SectionCard
+              title="Values to verify"
+              description={toVerify ? `${toVerify} read from reports by AI; confirm before they count` : 'Read from reports by AI'}
+            >
+              <VerifyVitalsList vitals={vitals} onVerified={markVerified} />
             </SectionCard>
             <SectionCard
               title="Latest documents"
@@ -105,8 +110,8 @@ export default function PatientDetail() {
       )}
 
       {tab === 'timeline' && (
-        <SectionCard title="Medical timeline" description="Built from documents, vitals and approved prescriptions">
-          <Timeline events={timelineFor(id)} />
+        <SectionCard title="Medical timeline" description="Built from the patient's documents and vitals">
+          <Timeline events={buildTimeline({ documents: docs, vitals })} />
         </SectionCard>
       )}
 
@@ -121,21 +126,17 @@ export default function PatientDetail() {
         </SectionCard>
       )}
 
-      {tab === 'vitals' && <VitalsCharts patientId={id} />}
+      {tab === 'vitals' && <VitalsCharts vitals={vitals} />}
 
       {tab === 'prescriptions' && (
-        <div className="space-y-4">
-          {rxList.length === 0 ? (
-            <Card>
-              <EmptyState icon="pill" title="No prescriptions yet" />
-            </Card>
-          ) : (
-            rxList.map((rx) => <PrescriptionCard key={rx.id} rx={rx} onReview={review} />)
-          )}
-        </div>
+        <Card>
+          <EmptyState
+            icon="pill"
+            title="No prescriptions yet"
+            description="AI prescription drafts for this patient will appear here for your review."
+          />
+        </Card>
       )}
-
-      {modal}
     </div>
   )
 }

@@ -11,7 +11,7 @@ export default function PatientHeader({ patient }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{patient.full_name}</h1>
-            <RiskBadge level={patient.risk} />
+            {patient.risk && <RiskBadge level={patient.risk} />}
           </div>
           <p className="mt-0.5 text-sm text-slate-500 sm:text-base">
             {patient.patient_code} · {ageFrom(patient.dob)} yrs · {genderLabel(patient.gender)} · Blood{' '}
