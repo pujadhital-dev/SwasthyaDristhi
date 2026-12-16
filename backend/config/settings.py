@@ -177,12 +177,19 @@ MEDIA_ROOT = BASE_DIR / "media"
 # Run OCR in background threads right after an upload. Tests turn this off and call the pipeline directly.
 DOCUMENT_PROCESSING_ENABLED = os.getenv("DOCUMENT_PROCESSING_ENABLED", "True").lower() in ("1", "true", "yes")
 DOCUMENT_PROCESSING_WORKERS = int(os.getenv("DOCUMENT_PROCESSING_WORKERS", "2"))
-# Tesseract language packs, joined with "+". "nep" = Nepali (Devanagari).
-OCR_LANGUAGES = os.getenv("OCR_LANGUAGES", "eng+nep")
-# Full path to the tesseract program, only needed when it is not on PATH.
+# OCR engine: "paddle" (PaddleOCR: reads print and handwriting) or "tesseract" (lighter; print only).
+OCR_ENGINE = os.getenv("OCR_ENGINE", "paddle").lower()
+# PaddleOCR models, downloaded to ~/.paddlex/official_models on first use. The "small" pair reads a
+# handwritten page in about 7 s on an 8-core CPU; the "medium" pair is slightly more accurate but ~8x slower.
+OCR_PADDLE_DET_MODEL = os.getenv("OCR_PADDLE_DET_MODEL", "PP-OCRv6_small_det")
+OCR_PADDLE_REC_MODEL = os.getenv("OCR_PADDLE_REC_MODEL", "PP-OCRv6_small_rec")
+OCR_CPU_THREADS = int(os.getenv("OCR_CPU_THREADS") or min(8, os.cpu_count() or 1))
+# Tesseract only: language packs, joined with "+" (e.g. "eng+hin" to add another). Reports are in English.
+OCR_LANGUAGES = os.getenv("OCR_LANGUAGES", "eng")
+# Tesseract only: full path to the tesseract program, only needed when it is not on PATH.
 TESSERACT_CMD = os.getenv("TESSERACT_CMD", "")
 # Scanned PDFs: pages beyond this are not OCR'd (keeps one upload from blocking a worker for minutes).
 OCR_MAX_PAGES = int(os.getenv("OCR_MAX_PAGES", "20"))
-# Tesseract page layout mode: 6 = one block read row by row (best for table-style lab reports),
-# 4 = single column of mixed sizes, 3 = fully automatic.
-OCR_PSM = int(os.getenv("OCR_PSM", "6"))
+# Tesseract only: page layout modes to try on each image; the one with the highest confidence wins.
+# 3 = automatic (real reports: headers, columns, side text), 6 = one block read row by row (plain tables).
+OCR_PSM_MODES = [int(m) for m in os.getenv("OCR_PSM_MODES", "3,6").split(",") if m.strip()]

@@ -33,10 +33,10 @@ SwasthyaDrishti is an AI-powered clinical assistant that helps patients manage m
 
 **Backend** (needs MongoDB running on `localhost:27017`):
 ```bash
-sudo apt install tesseract-ocr tesseract-ocr-nep   # OCR engine + Nepali; poppler is not needed
+sudo apt install tesseract-ocr   # optional: only for OCR_ENGINE=tesseract; poppler is not needed
 cd backend
 python -m venv venv && source venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt   # includes PaddleOCR; its models (~30 MB) download on the first OCR
 cp .env.example .env          # then fill in SECRET_KEY and, if you want real emails, the Gmail settings
 python manage.py migrate      # run again after every pull that adds migrations
 python manage.py createsuperuser   # this account is the Super Admin
@@ -77,7 +77,7 @@ cd frontend && npm run lint && npm run build
 | Documents: upload, list, secure file download, delete (patient) | Done |
 | Vitals: manual entry, trends, doctor verification | Done |
 | Timeline (built from documents and vitals) | Done (prescriptions join it later) |
-| OCR: read text from uploaded documents (English + Nepali) | Done |
+| OCR: read text from uploaded documents (English, printed and handwritten, PaddleOCR) | Done |
 | NLP: extract diagnoses, medicines, lab tests | Next |
 | Risk flags | To do |
 | Chest X-ray analysis (computer vision) | To do |
@@ -308,11 +308,35 @@ Only the **patient** can delete, and only their own uploads. A doctor cannot rem
 |---|---|
 | `.txt` | Read as UTF-8 |
 | PDF with a text layer (made on a computer) | The page's own text, via `pdfplumber`: exact, no OCR |
-| Scanned PDF (no text layer) | Each page rendered at 300 dpi, cleaned up, then Tesseract. First 20 pages only (`OCR_MAX_PAGES`) |
-| JPG / PNG photo | EXIF rotation fixed, cleaned up, then Tesseract |
+| Scanned PDF (no text layer) | Each page rendered at 300 dpi, then OCR. First 20 pages only (`OCR_MAX_PAGES`) |
+| JPG / PNG photo | EXIF rotation fixed, then OCR |
 | Chest X-ray category | Skipped: no text to read. The computer-vision step will handle these |
 
-Tesseract runs with `eng+nep` (English and Nepali/Devanagari together), the LSTM engine, and page layout mode 6 (one block read row by row). On a sample lab-report photo, mode 6 kept "HbA1c 8.2 %" on one line, while automatic layout (mode 3) misread "HbA1c" and lost the "%".
+**OCR engine: PaddleOCR (default).** Tesseract could not read handwriting, so OCR now uses PaddleOCR (`OCR_ENGINE=paddle`). It finds each line of text with a detection model and reads it with a recognition model (PP-OCRv6 *small* pair). It gets the photo as it is: binarising, the Tesseract clean-up, makes it worse.
+- **Models:** `PP-OCRv6_small_det` + `PP-OCRv6_small_rec`, downloaded to `~/.paddlex/official_models` on the first OCR. Loaded once per server process and shared by the worker threads, which take turns (the model is not thread-safe).
+- **Speed (8-core CPU, no GPU):** about 4 s for a clean report image and 7–16 s for a phone photo. The first read after a server start adds ~10 s to load the models. The `medium` pair read the handwritten page slightly better but took 55–85 s, so it is not the default.
+- **Detection tuned for handwriting:** the image is shrunk to at most 1600 px on its long side for detection only (recognition reads full-size crops), and the box threshold is 0.5 instead of 0.6. With the defaults a whole handwritten line was missed.
+- **oneDNN is off** (`enable_mkldnn=False`): paddlepaddle 3.3 crashes with `ConvertPirAttribute2RuntimeAttribute not support` when it is on.
+- **Reading order:** PaddleOCR returns boxes, not lines. Boxes whose middles are within half a line height form one row, read left to right ("Name:" and "Jane Doe" in two columns end up on one line). A gap taller than a typical line starts a new paragraph.
+- **Clean-up and confidence:** each line has a score from 0 to 1. Lines under 0.5 (logo text, specks) and lines with no letters or digits are dropped. The page confidence is the line scores averaged, longer lines counting more, as 0-100.
+
+| Upload (real test files) | Tesseract | PaddleOCR |
+|---|---|---|
+| Generated check-up report (clean digital image) | 92, practically exact | 99, exact |
+| Photo of a printed pathology report | 86, a few junk words from the logo and margin | 99, exact; the sideways "Pathology Report" margin text appears as one line |
+| Photo of a handwritten notebook page | 45, mostly wrong | 95, nearly every line right; some letters misread ("Airst" for "First", "loot" for "100+"), arrows lost |
+
+PaddleOCR is confident even where it misreads handwriting, so handwritten pages are seldom flagged as low confidence. The text is still a machine reading: check it against the original before relying on it.
+
+**Tesseract (fallback, `OCR_ENGINE=tesseract`).** Lighter, no model downloads, good on clean print. Tesseract runs with `eng` (reports and doctors use English) and the LSTM engine. Each image is read with **two page-layout modes**: 3 (automatic) and 6 (one block, row by row). The result Tesseract is more confident about is kept. On real uploads, a photo of a pathology report scored 86 with mode 3 against 78 with mode 6; a plain table-style sample did better with 6.
+
+**Tesseract confidence and clean-up.** Tesseract scores every word from 0 to 100.
+- Words under 30 are dropped. In testing these were logos, sideways margin text and specks.
+- Lines left with no letters or digits are dropped.
+- Bullets misread as `e`, `¢`, `«` are turned back into `•`.
+- The document's confidence (word scores averaged, longer words counting more) is stored in `ocr_confidence`. Below 60 the app shows a **low-confidence** warning.
+
+**Handwriting is not supported by Tesseract** (see the table above); use PaddleOCR for it.
 
 **Settings** (`config/settings.py`, overridable in `.env`):
 
@@ -320,24 +344,37 @@ Tesseract runs with `eng+nep` (English and Nepali/Devanagari together), the LSTM
 |---|---|---|
 | `DOCUMENT_PROCESSING_ENABLED` | `True` | Start OCR in the background after upload (tests turn it off) |
 | `DOCUMENT_PROCESSING_WORKERS` | `2` | Background threads per server process |
-| `OCR_LANGUAGES` | `eng+nep` | Tesseract language packs. A missing pack is skipped with a warning in the log |
-| `TESSERACT_CMD` | empty | Full path to `tesseract`, only if it is not on PATH |
+| `OCR_ENGINE` | `paddle` | `paddle` (PaddleOCR) or `tesseract` |
+| `OCR_PADDLE_DET_MODEL` | `PP-OCRv6_small_det` | PaddleOCR text detection model (`PP-OCRv6_tiny_det`, `_small_det`, `_medium_det`) |
+| `OCR_PADDLE_REC_MODEL` | `PP-OCRv6_small_rec` | PaddleOCR recognition model (`PP-OCRv6_tiny_rec`, `_small_rec`, `_medium_rec`) |
+| `OCR_CPU_THREADS` | CPU cores, at most 8 | Threads PaddleOCR uses for one page |
+| `OCR_LANGUAGES` | `eng` | Tesseract only: language packs, joined with `+` if more are ever needed. A missing pack is skipped with a warning in the log |
+| `TESSERACT_CMD` | empty | Tesseract only: full path to `tesseract`, only if it is not on PATH |
 | `OCR_MAX_PAGES` | `20` | Scanned PDF pages read per document |
-| `OCR_PSM` | `6` | Tesseract page layout mode: 6 = rows of a table, 4 = single column, 3 = automatic |
+| `OCR_PSM_MODES` | `3,6` | Tesseract only: page layout modes tried on each image; the most confident one wins. 3 = automatic, 6 = rows of a table |
 
 **Limitation of threads:** if the server stops mid-read, those documents stay `uploaded`/`processing`. Run `python manage.py process_documents` to finish them.
 
 **Backend: `backend/apps/records/ocr.py`** (no database access, only text extraction)
-- **`extract_text(path, file_type)`**: entry point. Picks the reader for the file type and returns `OcrResult(text, method, pages)`. `method` is `text`, `pdf_text`, `ocr` or `pdf_text+ocr`. Raises `OcrError` with a message that is safe to show users.
+- **`extract_text(path, file_type)`**: entry point. Picks the reader for the file type and returns `OcrResult(text, method, pages, confidence)`. `confidence` is `None` when the text was exact (`.txt`, PDF text layer). For mixed PDFs it is a character-weighted average, with text-layer pages counting as 100. `method` is `text`, `pdf_text`, `ocr` or `pdf_text+ocr`. Raises `OcrError` with a message that is safe to show users.
 - **`_read_text_file(path)`**: decodes UTF-8 (bad bytes are replaced, not fatal).
 - **`_read_image(path)`**: opens the image with Pillow, applies the EXIF rotation that phones store, then calls `ocr_image`.
 - **`_open_pdf(path)`**: opens a PDF; a damaged or password-protected file becomes a clear `OcrError`.
 - **`_read_pdf(path)`**: per page: uses the text layer if it has at least 30 characters, otherwise renders the page and OCRs it.
-- **`ocr_languages()`**: compares `OCR_LANGUAGES` with the packs Tesseract has installed. Falls back to the ones present; raises `OcrError` if Tesseract or every pack is missing.
-- **`ocr_image(image, languages)`**: `preprocess` then Tesseract (`--oem 1 --psm OCR_PSM`, 120 s timeout per page).
-- **`preprocess(image)`**: grayscale → upscale to at least 1800 px wide → divide by a blurred copy to remove shadows and uneven lighting → denoise → black/white with Otsu's threshold → `deskew`.
-- **`deskew(bw)`**: measures the tilt of the text from the ink pixels and straightens it. Only tilts between 0.5° and 15° are corrected, so tables and upright pages are left alone.
-- **`clean_text(text)`**: Unicode NFC normalisation (Devanagari letters can be stored in more than one way), single spaces, no long runs of blank lines, capped at 200,000 characters.
+- **`ocr_image(image)`**: OCRs one PIL image with the engine in `OCR_ENGINE` (`paddle_ocr_image`, or `tesseract_ocr_image` with `ocr_languages()`). Returns `OcrPage(text, confidence, chars)`.
+- **`paddle_ocr_image(image)`**: reads the lines with `_read_lines`, drops lines under `MIN_LINE_CONFIDENCE` (0.5) and lines with no letters or digits, orders them with `lines_to_text` and scores them with `score_lines`.
+- **`_paddle_engine()`**: loads the PaddleOCR pipeline once per process with the settings above (models from `OCR_PADDLE_DET_MODEL` / `OCR_PADDLE_REC_MODEL`, orientation and unwarping models off, oneDNN off). Sets `PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK` to skip PaddleX's slow host check. A missing package or a model that cannot be downloaded or loaded becomes an `OcrError`.
+- **`_read_lines(image)`**: converts the image to the BGR array PaddleOCR expects, runs it under `_paddle_lock` (one page at a time per process) and returns `TextLine(x1, y1, x2, y2, text, score)` for each line found.
+- **`lines_to_text(lines)`**: puts the boxes in reading order: groups them into rows (middles within half a line height), sorts each row left to right, and adds a blank line where the gap between rows is taller than the median line height.
+- **`score_lines(lines)`**: line scores averaged, each line counting by its length, as 0-100.
+- **`ocr_languages()`** (Tesseract): compares `OCR_LANGUAGES` with the packs Tesseract has installed. Falls back to the ones present; raises `OcrError` if Tesseract or every pack is missing.
+- **`tesseract_ocr_image(image, languages)`**: runs `preprocess`, then reads the image once per mode in `OCR_PSM_MODES` and keeps the most confident result. Returns `OcrPage(text, confidence, chars)`.
+- **`_read_words(image, languages, psm)`**: Tesseract's word list with positions (block, paragraph, line) and confidence. 120 s timeout per page.
+- **`score_words(words)`**: confidence averaged over the words, with each word counting by its length, so stray marks barely count.
+- **`words_to_text(words)`**: rebuilds lines and paragraphs, dropping words under `MIN_WORD_CONFIDENCE` (30) and lines with no letters or digits.
+- **`preprocess(image)`** (Tesseract only): grayscale → upscale to at least 1800 px wide → divide by a blurred copy to remove shadows and uneven lighting → denoise → black/white with Otsu's threshold → `deskew`.
+- **`deskew(bw)`**: measures the tilt of the text from the ink pixels and straightens it. Only tilts between 1° and 15° are corrected: on straight text the measurement reads up to ~0.8°. After rotating, the image is made black and white again.
+- **`clean_text(text)`**: Unicode NFC normalisation, misread bullets fixed (`BULLET_RE`), single spaces, no long runs of blank lines, capped at 200,000 characters.
 
 **Backend: `backend/apps/records/processing.py`** (the pipeline and the background threads)
 - **`enqueue(doc_id)`**: schedules processing with `transaction.on_commit`, so a thread never reads a document that is not saved yet. Does nothing when `DOCUMENT_PROCESSING_ENABLED` is off.
@@ -352,10 +389,11 @@ Tesseract runs with `eng+nep` (English and Nepali/Devanagari together), the LSTM
   - `DocumentDetailView`: `GET /api/documents/<id>/`.
   - `DocumentReprocessView`: `POST /api/documents/<id>/reprocess/`.
   - The upload view calls `enqueue` after saving.
-- **`serializers.py`**: `DocumentSerializer` takes `with_text` in its context to add `ocr_text`. Only the detail view sets it, so lists stay small.
+- **`models.py`**: new `MedicalDocument.ocr_confidence` (float, 0-100, empty when the text was exact). Migration `records/0002_document_ocr_confidence`.
+- **`serializers.py`**: every document now includes `ocr_confidence` (rounded). `DocumentSerializer` takes `with_text` in its context to add `ocr_text`. Only the detail view sets it, so lists stay small.
 - **`management/commands/process_documents.py`**: `python manage.py process_documents` reads waiting and interrupted documents in the foreground. `--failed` also retries failed ones, `--all` re-reads everything, `--id` does one document.
-- **`test_ocr.py`** (16 tests): each file type, the PDF text layer vs scanned pages, chest X-ray skip, broken PDF, missing Tesseract, blank result, hidden internal errors, single processing, language fallback, image clean-up, queueing after commit, detail and reprocess API with access checks, the management command. One test runs real Tesseract and is skipped when it is not installed. Mocks are used elsewhere so the tests run without Tesseract.
-- **`requirements.txt`**: `pytesseract`, `pdfplumber`, `opencv-python-headless`, `numpy`, `pillow`.
+- **`test_ocr.py`** (26 tests): PaddleOCR is the default engine and `OCR_ENGINE=tesseract` switches, Paddle reading order (rows, columns, paragraphs), unsure and empty Paddle lines dropped, missing PaddleOCR fails with a message, confidence stored, low-confidence Tesseract words dropped, best layout mode chosen, bullets fixed, each file type, the PDF text layer vs scanned pages, chest X-ray skip, broken PDF, missing Tesseract, blank result, hidden internal errors, single processing, English as the default language, language fallback, image clean-up, queueing after commit, detail and reprocess API with access checks, the management command. Two tests run the real engines: PaddleOCR (skipped unless its models are already downloaded, so tests never download) and Tesseract (skipped when not installed). Mocks are used elsewhere.
+- **`requirements.txt`**: `paddleocr`, `paddlepaddle`, `pytesseract`, `pdfplumber`, `opencv-contrib-python`, `numpy`, `pillow`.
 
 **Frontend**
 - **`hooks/useApi.js`**: new `refresh()`: refetches without a loading state, and keeps the old data if the request fails (for polling).
@@ -366,6 +404,7 @@ Tesseract runs with `eng+nep` (English and Nepali/Devanagari together), the LSTM
   - `ExtractedText({ doc })` loads the text from the detail endpoint and shows it in a scrollable box with a **Copy** button.
   - `ReprocessButton({ doc, onChanged })` shows **Retry** for failed documents and **Read again** for processed ones.
   - New prop `onChanged` lets the page refresh after a re-read.
+  - **Confidence:** the "Extracted" column shows "Text read · 92% confidence", or an amber **Low-confidence read** when it is under 60 (`LOW_CONFIDENCE`). The Extracted text section shows an amber warning in that case, and the note under the text says whether it was OCR'd (with its confidence) or copied exactly.
 
 ### Document library (doctor Documents, patient My records)
 
@@ -388,6 +427,9 @@ Supporting changes:
 
 | Date | Change |
 |---|---|
+| 2026-12-16 | OCR engine switched to PaddleOCR (PP-OCRv6 small models) so handwritten notes can be read: handwritten test page went from 45 (mostly wrong) to nearly every line right. Tesseract kept as `OCR_ENGINE=tesseract`. Requirements now pin `paddleocr`, `paddlepaddle`, `opencv-contrib-python` 4.10 and `numpy` 2.3.5 (what PaddleOCR installs). Tesseract deskew now ignores tilts under 1° and re-binarises after rotating |
+| 2026-12-16 | OCR accuracy: both layout modes tried and the most confident kept, junk words dropped, bullets fixed, confidence stored (`ocr_confidence`) and low-confidence warning in the UI. Fixed the records migrations: `0001` had never been recorded, so its 4 indexes were created and it was marked applied |
+| 2026-12-16 | OCR is English only (`OCR_LANGUAGES=eng`); Nepali removed |
 | 2026-12-15 | Patients can delete their own documents (record + file, audit logged, readings kept) |
 | 2026-12-15 | OCR for uploaded documents (English + Nepali): background threads, PDF text layer or Tesseract with image clean-up, detail and reprocess API, `process_documents` command, extracted text and Retry in the UI |
 | 2026-12-15 | Document library UI for doctor Documents and patient My records: status tabs, search, table view, details drawer |

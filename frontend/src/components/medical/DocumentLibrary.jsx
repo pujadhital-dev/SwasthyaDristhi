@@ -17,6 +17,11 @@ const STATUS_FILTERS = [
   { id: 'failed', label: 'Failed', match: (s) => s === 'failed', dot: 'bg-rose-500' },
 ]
 
+// Below this OCR confidence (0-100) the text is likely unreliable: usually a blurred, dark or partial photo.
+const LOW_CONFIDENCE = 60
+
+const isLowConfidence = (doc) => doc.ocr_confidence != null && doc.ocr_confidence < LOW_CONFIDENCE
+
 function labTests(doc) {
   return doc.entities?.lab_tests || []
 }
@@ -34,7 +39,17 @@ function ResultSummary({ doc }) {
       </span>
     )
   }
-  if (!tests.length) return <span className="text-slate-400">No values found</span>
+  if (isLowConfidence(doc)) {
+    return (
+      <span className="inline-flex items-center gap-1 font-medium text-amber-700">
+        <Icon name="alert" className="size-3.5" />
+        Low-confidence read
+      </span>
+    )
+  }
+  if (!tests.length) {
+    return <span className="text-slate-500">{doc.ocr_confidence != null ? `Text read · ${doc.ocr_confidence}% confidence` : 'Text read'}</span>
+  }
   const flagged = tests.filter((t) => t.flag === 'high' || t.flag === 'low').length
   return (
     <span className="text-slate-700">
@@ -355,6 +370,15 @@ function ExtractedText({ doc }) {
           </button>
         )}
       </div>
+      {isLowConfidence(doc) && (
+        <div className="mb-2 flex gap-2.5 rounded-md border border-amber-200 bg-amber-50 p-3 text-amber-900">
+          <Icon name="alert" className="mt-0.5 size-4 flex-none text-amber-600" />
+          <p>
+            <span className="font-semibold">Low confidence ({doc.ocr_confidence}%).</span> This looks like a blurred or
+            unclear photo, so the text below is probably wrong in places. Read the original file instead.
+          </p>
+        </div>
+      )}
       {state.error ? (
         <p className="text-rose-600">{state.error}</p>
       ) : state.text === null ? (
@@ -368,7 +392,10 @@ function ExtractedText({ doc }) {
       ) : (
         <p className="text-slate-500">No text in this document.</p>
       )}
-      <p className="mt-1.5 text-xs text-slate-500">Read automatically (English and Nepali). Check it against the original file.</p>
+      <p className="mt-1.5 text-xs text-slate-500">
+        {doc.ocr_confidence != null ? `Read by OCR with ${doc.ocr_confidence}% confidence. ` : 'Copied exactly from the file. '}
+        Check it against the original file.
+      </p>
     </section>
   )
 }

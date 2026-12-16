@@ -9,6 +9,7 @@ from django.core.files.base import ContentFile
 from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
+from PIL import Image
 from rest_framework.test import APIClient
 
 from apps.accounts.models import CareAssignment
@@ -19,6 +20,19 @@ from .tests import make_doctor, make_patient
 
 TEMP_MEDIA = tempfile.mkdtemp()
 HAS_TESSERACT = shutil.which("tesseract") is not None
+
+
+def paddle_ready():
+    """PaddleOCR is installed and the configured models are already downloaded (tests never download)."""
+    import importlib.util
+    from pathlib import Path
+
+    from django.conf import settings
+
+    models = Path.home() / ".paddlex" / "official_models"
+    return importlib.util.find_spec("paddleocr") is not None and all(
+        (models / name).is_dir() for name in (settings.OCR_PADDLE_DET_MODEL, settings.OCR_PADDLE_REC_MODEL)
+    )
 
 
 def text_pdf(lines):
@@ -101,29 +115,25 @@ class OcrPipelineTests(TestCase):
         ocr_image.assert_not_called()
         self.assertEqual(doc.processing_status, ProcessingStatus.DONE)
         self.assertIn("Haemoglobin 13.2 g/dL", doc.ocr_text)
+        self.assertIsNone(doc.ocr_confidence)  # exact text, no OCR
 
     def test_scanned_pdf_pages_are_ocrd(self):
         from PIL import Image
 
         buf = io.BytesIO()
         Image.new("RGB", (600, 800), "white").save(buf, "PDF")  # image-only PDF: no text layer
-        with (
-            mock.patch.object(ocr, "ocr_languages", return_value="eng+nep"),
-            mock.patch.object(ocr, "ocr_image", return_value="Fasting glucose 168 mg/dL") as ocr_image,
-        ):
+        with mock.patch.object(ocr, "ocr_image", return_value=ocr.OcrPage("Fasting glucose 168 mg/dL", 80.0, 25)) as ocr_image:
             doc = self.run_pipeline(self.make_doc("scan.pdf", buf.getvalue(), "pdf"))
         ocr_image.assert_called_once()
-        self.assertEqual(ocr_image.call_args.args[1], "eng+nep")
         self.assertEqual(doc.ocr_text, "Fasting glucose 168 mg/dL")
+        self.assertEqual(doc.ocr_confidence, 80.0)
 
     def test_image_is_ocrd(self):
-        with (
-            mock.patch.object(ocr, "ocr_languages", return_value="eng"),
-            mock.patch.object(ocr, "ocr_image", return_value="  Creatinine 1.9  ") as ocr_image,
-        ):
+        with mock.patch.object(ocr, "ocr_image", return_value=ocr.OcrPage("  Creatinine 1.9  ", 91.0, 18)) as ocr_image:
             doc = self.run_pipeline(self.make_doc("photo.png", image_bytes(), "image"))
         ocr_image.assert_called_once()
         self.assertEqual((doc.processing_status, doc.ocr_text), (ProcessingStatus.DONE, "Creatinine 1.9"))
+        self.assertEqual(doc.ocr_confidence, 91.0)
 
     def test_chest_xray_skips_ocr(self):
         with mock.patch.object(ocr, "ocr_image") as ocr_image:
@@ -138,6 +148,7 @@ class OcrPipelineTests(TestCase):
         self.assertEqual(doc.processing_status, ProcessingStatus.FAILED)
         self.assertIn("could not be opened", doc.error_message)
 
+    @override_settings(OCR_ENGINE="tesseract")
     def test_missing_tesseract_fails_with_message(self):
         import pytesseract
 
@@ -147,7 +158,7 @@ class OcrPipelineTests(TestCase):
         self.assertIn("not installed", doc.error_message)
 
     def test_blank_result_fails(self):
-        with mock.patch.object(ocr, "ocr_languages", return_value="eng"), mock.patch.object(ocr, "ocr_image", return_value=" \n "):
+        with mock.patch.object(ocr, "ocr_image", return_value=ocr.OcrPage(" \n ", 0.0, 3)):
             doc = self.run_pipeline(self.make_doc("blank.png", image_bytes(), "image"))
         self.assertEqual(doc.processing_status, ProcessingStatus.FAILED)
         self.assertIn("No text", doc.error_message)
@@ -164,15 +175,43 @@ class OcrPipelineTests(TestCase):
 
     # --- Helpers ---------------------------------------------------------------
 
-    def test_language_fallback_when_nepali_missing(self):
+    def test_default_language_is_english(self):
+        import pytesseract
+
+        with mock.patch.object(pytesseract, "get_languages", return_value=["eng", "nep", "osd"]):
+            self.assertEqual(ocr.ocr_languages(), "eng")  # installed extra packs are not used
+
+    @override_settings(OCR_LANGUAGES="eng+hin")
+    def test_language_fallback_when_a_pack_is_missing(self):
         import pytesseract
 
         with mock.patch.object(pytesseract, "get_languages", return_value=["eng", "osd"]):
             self.assertEqual(ocr.ocr_languages(), "eng")
-        with mock.patch.object(pytesseract, "get_languages", return_value=["eng", "nep", "osd"]):
-            self.assertEqual(ocr.ocr_languages(), "eng+nep")
         with mock.patch.object(pytesseract, "get_languages", return_value=["osd"]), self.assertRaises(ocr.OcrError):
             ocr.ocr_languages()
+
+    def test_low_confidence_words_and_empty_lines_are_dropped(self):
+        words = [
+            (1, 1, 1, "HbA1c", 95.0), (1, 1, 1, "8.2", 92.0), (1, 1, 1, "%", 88.0),
+            (1, 1, 2, "~", 10.0), (1, 1, 2, "ee,", 12.0),  # junk line: removed entirely
+            (1, 2, 1, "Creatinine", 90.0), (1, 2, 1, "x7#", 20.0), (1, 2, 1, "1.9", 91.0),
+        ]
+        self.assertEqual(ocr.words_to_text(words), "HbA1c 8.2 %\n\nCreatinine 1.9")
+        self.assertEqual(ocr.score_words([]), 0.0)
+        # Long words weigh more than stray marks.
+        self.assertGreater(ocr.score_words([(1, 1, 1, "Haemoglobin", 90.0), (1, 1, 1, "~", 10.0)]), 80)
+
+    def test_best_layout_mode_wins(self):
+        low = [(1, 1, 1, "Hea", 40.0)]
+        high = [(1, 1, 1, "Healius", 95.0), (1, 1, 1, "Pathology", 93.0)]
+        with mock.patch.object(ocr, "_read_words", side_effect=[low, high]) as read:
+            page = ocr.tesseract_ocr_image(Image.new("RGB", (400, 100), "white"), "eng")
+        self.assertEqual([c.args[2] for c in read.call_args_list], [3, 6])
+        self.assertEqual(page.text, "Healius Pathology")
+        self.assertGreater(page.confidence, 90)
+
+    def test_misread_bullets_are_fixed(self):
+        self.assertEqual(ocr.clean_text("e Blood pressure 140\n¢ Alert\none two"), "• Blood pressure 140\n• Alert\none two")
 
     def test_preprocess_upscales_and_binarises(self):
         from PIL import Image
@@ -182,7 +221,60 @@ class OcrPipelineTests(TestCase):
         self.assertEqual(out.width, ocr.MIN_OCR_WIDTH)
         self.assertLessEqual(set(out.getdata()), {0, 255})
 
+    # --- PaddleOCR --------------------------------------------------------------
+
+    def test_paddle_is_the_default_engine(self):
+        img = Image.new("RGB", (400, 100), "white")
+        page = ocr.OcrPage("x", 90.0, 1)
+        with mock.patch.object(ocr, "paddle_ocr_image", return_value=page) as paddle, \
+                mock.patch.object(ocr, "tesseract_ocr_image") as tesseract:
+            self.assertIs(ocr.ocr_image(img), page)
+        paddle.assert_called_once_with(img)
+        tesseract.assert_not_called()
+        with override_settings(OCR_ENGINE="tesseract"), \
+                mock.patch.object(ocr, "ocr_languages", return_value="eng"), \
+                mock.patch.object(ocr, "tesseract_ocr_image", return_value=page) as tesseract:
+            ocr.ocr_image(img)
+        tesseract.assert_called_once_with(img, "eng")
+
+    def test_paddle_lines_are_put_in_reading_order(self):
+        L = ocr.TextLine
+        lines = [
+            L(300, 102, 420, 128, "Jane Doe", 0.99),   # same row as "Name:", a little lower
+            L(40, 100, 140, 130, "Name:", 0.98),
+            L(40, 140, 140, 170, "Age:", 0.97),
+            L(40, 260, 300, 290, "VITALS", 0.99),      # big gap above: new paragraph
+        ]
+        self.assertEqual(ocr.lines_to_text(lines), "Name: Jane Doe\nAge:\n\nVITALS")
+        self.assertEqual(ocr.lines_to_text([]), "")
+
+    def test_paddle_drops_unsure_and_empty_lines(self):
+        L = ocr.TextLine
+        lines = [
+            L(0, 0, 400, 30, "Haemoglobin 13.2", 0.96),
+            L(0, 40, 100, 70, "3CR", 0.3),   # unsure: logo text
+            L(0, 80, 50, 110, "—→", 0.99),   # no letters or digits
+        ]
+        with mock.patch.object(ocr, "_read_lines", return_value=lines):
+            page = ocr.paddle_ocr_image(Image.new("RGB", (400, 120), "white"))
+        self.assertEqual(page.text, "Haemoglobin 13.2")
+        self.assertEqual(page.confidence, 96.0)
+
+    def test_paddle_missing_fails_with_message(self):
+        with mock.patch.object(ocr, "_paddle", None), mock.patch.dict("sys.modules", {"paddleocr": None}):
+            doc = self.run_pipeline(self.make_doc("photo.png", image_bytes(), "image"))
+        self.assertEqual(doc.processing_status, ProcessingStatus.FAILED)
+        self.assertEqual(doc.error_message, "OCR is not available on the server.")
+
+    @unittest.skipUnless(paddle_ready(), "PaddleOCR or its models are not installed")
+    def test_real_paddle_ocr_on_rendered_text(self):
+        doc = self.run_pipeline(self.make_doc("lab.png", image_bytes(text="Glucose 168 mg/dL", size=(900, 250)), "image"))
+        self.assertEqual(doc.processing_status, ProcessingStatus.DONE, doc.error_message)
+        self.assertIn("168", doc.ocr_text)
+        self.assertGreater(doc.ocr_confidence, 80)
+
     @unittest.skipUnless(HAS_TESSERACT, "tesseract is not installed")
+    @override_settings(OCR_ENGINE="tesseract")
     def test_real_ocr_on_rendered_text(self):
         doc = self.run_pipeline(self.make_doc("lab.png", image_bytes(text="Glucose 168 mg/dL", size=(900, 250)), "image"))
         self.assertEqual(doc.processing_status, ProcessingStatus.DONE, doc.error_message)

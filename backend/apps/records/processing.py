@@ -75,22 +75,30 @@ def process_document(doc_id):
     try:
         if doc.doc_category == DocCategory.CHEST_XRAY:
             # X-ray images have no text to read; the computer-vision step will handle them.
-            _set(doc_id, ocr_text="", processing_status=ProcessingStatus.DONE)
+            _set(doc_id, ocr_text="", ocr_confidence=None, processing_status=ProcessingStatus.DONE)
             return True
 
         result = extract_text(doc.file.path, doc.file_type)
         logger.info(
-            "Document %s read by %s: %d pages, %d characters", doc_id, result.method, result.pages, len(result.text)
+            "Document %s read by %s: %d pages, %d characters, confidence %s",
+            doc_id, result.method, result.pages, len(result.text), result.confidence,
         )
         if not result.text:
             _set(
                 doc_id,
                 ocr_text="",
+                ocr_confidence=None,
                 processing_status=ProcessingStatus.FAILED,
                 error_message="No text could be found. Upload a clearer photo or scan.",
             )
             return True
-        _set(doc_id, ocr_text=result.text, processing_status=ProcessingStatus.DONE, error_message="")
+        _set(
+            doc_id,
+            ocr_text=result.text,
+            ocr_confidence=result.confidence,
+            processing_status=ProcessingStatus.DONE,
+            error_message="",
+        )
     except OcrError as exc:
         _set(doc_id, processing_status=ProcessingStatus.FAILED, error_message=str(exc)[:300])
     except FileNotFoundError:

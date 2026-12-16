@@ -71,6 +71,8 @@ class MedicalDocument(models.Model):
     error_message = models.CharField(max_length=300, blank=True)
     # Filled by the OCR / NLP / computer-vision / RAG pipeline (next steps).
     ocr_text = models.TextField(blank=True)
+    # 0-100: how sure OCR was. Empty when the text was exact (text file, PDF text layer) or not read yet.
+    ocr_confidence = models.FloatField(null=True, blank=True)
     entities = models.JSONField(default=dict, blank=True)  # {diagnoses[], medicines[], lab_tests[]}
     xray_finding = models.JSONField(null=True, blank=True)  # {label, confidence, bbox, annotated_image_url}
     chunks = models.JSONField(default=list, blank=True)  # [{chunk_text, faiss_id}]

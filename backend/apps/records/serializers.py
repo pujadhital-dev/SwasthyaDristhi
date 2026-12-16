@@ -54,6 +54,7 @@ class DocumentSerializer(serializers.Serializer):
             "created_at": doc.created_at.isoformat(),
             "processing_status": doc.processing_status,
             "error_message": doc.error_message,
+            "ocr_confidence": round(doc.ocr_confidence) if doc.ocr_confidence is not None else None,
             "entities": doc.entities or {},
             "xray_finding": doc.xray_finding,
         }
